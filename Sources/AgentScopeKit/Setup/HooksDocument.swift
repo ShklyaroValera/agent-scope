@@ -19,7 +19,7 @@ struct HooksDocument: Sendable {
 
     /// True for hook commands written by any AgentScope install, wherever its binary lives.
     func isOurs(_ command: String) -> Bool {
-        command.range(of: #"agentscope'?\s+hook\s+--agent\s+\#(agent.rawValue)\b"#, options: .regularExpression) != nil
+        command.range(of: #"agentscope(\.exe)?'?\s+hook\s+--agent\s+\#(agent.rawValue)\b"#, options: .regularExpression) != nil
     }
 
     func planSetup(hookBinary: String) throws -> ConfigChange {

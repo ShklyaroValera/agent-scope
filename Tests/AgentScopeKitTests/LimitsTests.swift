@@ -127,6 +127,7 @@ struct ClaudeStatusLineTests {
         #expect(try settings(home)["model"]?.stringValue == "opus")
     }
 
+    #if !os(Windows) // needs /bin/sh
     @Test func fallbackRunsTheOriginalWhenAgentScopeIsGone() throws {
         let command = ClaudeStatusLine.command(binary: "/nonexistent/agentscope", original: "echo \"hi $(cat)\"")
         let process = Process()
@@ -141,4 +142,5 @@ struct ClaudeStatusLineTests {
         process.waitUntilExit()
         #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "hi there\n")
     }
+    #endif
 }

@@ -173,7 +173,7 @@ public struct ClaudeStatusLine: Sendable {
     }
 
     static func isOurs(_ command: String) -> Bool {
-        command.range(of: #"agentscope'?\s+statusline\b"#, options: .regularExpression) != nil
+        command.range(of: #"agentscope(\.exe)?'?\s+statusline\b"#, options: .regularExpression) != nil
     }
 
     /// The user's command wrapped by `command`, if any.

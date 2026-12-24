@@ -81,7 +81,7 @@ struct DoctorTests {
     @Test func reportsAppDownAndHookProblems() throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "doctor-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home.appending(path: ".claude"), withIntermediateDirectories: true)
-        let paths = AgentScopePaths(root: URL(fileURLWithPath: "/tmp/as-doc-\(UUID().uuidString.prefix(6))"))
+        let paths = AgentScopePaths(root: FixtureLoader.shortTemporary("as-doc-\(UUID().uuidString.prefix(6))"))
         try FileManager.default.createDirectory(at: paths.root, withIntermediateDirectories: true)
         Spool.append(Data("{}\n".utf8), to: paths.spool)
 

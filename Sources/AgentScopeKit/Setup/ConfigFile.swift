@@ -13,6 +13,23 @@ public struct ConfigChange: Sendable {
     public var hasChanges: Bool { deletesFile ? before != nil : before != after }
 }
 
+extension Data {
+    /// Replaces the file in one step. Windows refuses while another process has it open (an antivirus
+    /// scan, or a program reading its settings), usually for milliseconds, so it is tried again there.
+    func writeAtomically(to url: URL) throws {
+        #if os(Windows)
+        for attempt in 1..<20 {
+            do {
+                return try write(to: url, options: .atomic)
+            } catch let error as CocoaError where error.code == .fileWriteNoPermission {
+                Thread.sleep(forTimeInterval: 0.005 * Double(attempt))
+            }
+        }
+        #endif
+        try write(to: url, options: .atomic)
+    }
+}
+
 public enum ConfigFile {
     /// Parses a config, treating a missing or empty file as `{}`.
     public static func load(_ url: URL) throws -> (data: Data?, json: JSONValue) {
@@ -45,7 +62,7 @@ public enum ConfigFile {
             let url = change.file.deletingLastPathComponent()
                 .appending(path: "\(change.file.lastPathComponent).agentscope-backup-\(formatter.string(from: now))")
             if !manager.fileExists(atPath: url.path) {
-                try before.write(to: url, options: .atomic)
+                try before.writeAtomically(to: url)
             }
             backup = url
         }
@@ -53,7 +70,7 @@ public enum ConfigFile {
             try manager.removeItem(at: change.file)
         } else {
             try manager.createDirectory(at: change.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try change.after.write(to: change.file, options: .atomic)
+            try change.after.writeAtomically(to: change.file)
         }
         return backup
     }

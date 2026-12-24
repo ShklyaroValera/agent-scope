@@ -48,7 +48,7 @@ public enum DailyStatsFile {
     public static func save(_ stats: DailyStats, day: Date, to url: URL) {
         var object = JSONObject([.init(key: "day", value: .string(dayString(day)))])
         object["today"] = stats.json
-        try? Data(JSONValue.object(object).formatted().utf8).write(to: url, options: .atomic)
+        try? Data(JSONValue.object(object).formatted().utf8).writeAtomically(to: url)
     }
 
     /// The saved totals if they are for `now`'s day.

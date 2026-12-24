@@ -19,7 +19,7 @@ Mockups: `design/main-window.html`, `design/menubar-popover.html`, `design/insta
 - Controlling agents beyond permission Allow/Deny (no sending prompts, no starting sessions).
 - Cloud agents (Copilot cloud agent, Codex cloud, Claude on the web).
 - Copilot inside VS Code chat (only Copilot **CLI** in v1 — see Open questions).
-- Windows / Linux app (CLI may build on Linux later).
+- Native Linux app, and feature parity on Windows. Windows has `agentscope serve`, which shows the graph in the browser, and an optional tray app that shows the same page in a WebView2 window.
 
 ---
 
@@ -52,7 +52,7 @@ Mockups: `design/main-window.html`, `design/menubar-popover.html`, `design/insta
 | `AgentScope` | macOS app (SwiftUI) | `MenuBarExtra` popover, main window with graph, notifications, settings |
 | `agentscope` | CLI (Swift, swift-argument-parser) | `setup`, `uninstall`, `status`, `hook`, `doctor`; bundled inside the .app and symlinked by the cask |
 
-Requirements: macOS 14+, Swift 6, SwiftUI, Apple Silicon + Intel (universal). No Electron, no web views.
+Requirements: macOS 14+, Swift 6, SwiftUI, Apple Silicon + Intel (universal). No Electron, no web views (the optional Windows tray app uses WebView2).
 
 ### 3.2 Ingest path A — hooks (primary)
 

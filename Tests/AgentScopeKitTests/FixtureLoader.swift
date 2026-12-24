@@ -6,6 +6,15 @@ enum FixtureLoader {
     static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Fixtures")
 
+    /// A path short enough for a socket: sockaddr_un holds about 104 bytes.
+    static func shortTemporary(_ name: String) -> URL {
+        #if os(Windows)
+        FileManager.default.temporaryDirectory.appending(path: name)
+        #else
+        URL(fileURLWithPath: "/tmp/\(name)")
+        #endif
+    }
+
     struct Fixture {
         var name: String
         var event: String
@@ -36,5 +45,19 @@ enum FixtureLoader {
                 payload: fixture.payload
             )
         }
+    }
+}
+
+/// A value shared with a socket handler's thread.
+final class Locked<Value>: @unchecked Sendable {
+    private var value: Value
+    private let lock = NSLock()
+
+    init(_ value: Value) { self.value = value }
+
+    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&value)
     }
 }

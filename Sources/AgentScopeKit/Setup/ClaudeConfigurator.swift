@@ -1,4 +1,6 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
 import Foundation
 
 /// `~/.claude/settings.json` → `hooks`.
@@ -95,8 +97,12 @@ public struct CodexConfigurator: AgentConfigurator {
         canonical += #","timeout":\#(timeout),"type":"command"}]"#
         if let matcher { canonical += #","matcher":"# + JSONValue.string(matcher).compactText }
         canonical += "}"
-        return SHA256.hash(data: Data(canonical.utf8)).map { String(format: "%02x", $0) }.joined()
+        return sha256(Data(canonical.utf8)).map { String(format: "%02x", $0) }.joined()
     }
+
+    #if canImport(CryptoKit)
+    private static func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
+    #endif
 
     static func config(_ text: String, trusts key: String, hash: String) -> Bool {
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }

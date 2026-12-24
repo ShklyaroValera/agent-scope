@@ -13,7 +13,7 @@ struct Status: ParsableCommand {
         guard let data = SocketClient.request(StatusProtocol.request, to: paths.socket.path, timeout: 2),
               let value = try? JSONValue(parsing: data)
         else {
-            FileHandle.standardError.write(Data("AgentScope is not running. Open AgentScope.app and try again.\n".utf8))
+            FileHandle.standardError.write(Data("AgentScope is not running. \(Platform.startHint)\n".utf8))
             throw ExitCode.failure
         }
         if json {

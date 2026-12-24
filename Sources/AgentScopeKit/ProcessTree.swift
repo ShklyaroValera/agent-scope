@@ -1,4 +1,6 @@
+#if canImport(Darwin)
 import Darwin
+#endif
 import Foundation
 
 public struct ProcessEntry: Hashable, Sendable {
@@ -19,8 +21,10 @@ public struct ProcessEntry: Hashable, Sendable {
     }
 }
 
-/// Process lookups via `sysctl` and `libproc`: no subprocesses, microseconds per call.
+/// Process lookups via `sysctl` and `libproc`: no subprocesses, microseconds per call. The Windows
+/// lookups are in `Windows/ProcessTree+Windows.swift`.
 public enum ProcessTree {
+    #if canImport(Darwin)
     public static func entry(pid: Int32) -> ProcessEntry? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
@@ -43,6 +47,8 @@ public enum ProcessTree {
         )
     }
 
+    #endif
+
     /// `pid` and its parents, nearest first, stopping before launchd.
     public static func ancestors(of pid: Int32, limit: Int = 12) -> [ProcessEntry] {
         var result: [ProcessEntry] = []
@@ -54,6 +60,7 @@ public enum ProcessTree {
         return result
     }
 
+    #if canImport(Darwin)
     /// Process start time (seconds since 1970); with the pid it identifies a process even after pid reuse.
     public static func startTime(_ pid: Int32) -> Double? {
         var info = kinfo_proc()
@@ -75,7 +82,9 @@ public enum ProcessTree {
         return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "fish", "env", "agentscope"]
+    #endif
+
+    static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "fish", "env", "cmd", "powershell", "pwsh", "agentscope"]
 
     /// The agent process behind a hook: the nearest ancestor that is not a shell wrapper — if it is an
     /// agent binary. Agents hosted by an IDE (Copilot in VS Code runs hooks from the long-lived extension
@@ -134,6 +143,7 @@ public enum Launcher: Hashable, Sendable {
 }
 
 extension ProcessTree {
+    #if canImport(Darwin)
     /// Running Claude Code and Codex processes with their working directories. A few ms for all processes.
     public static func agentProcesses() -> [AgentProcess] {
         var pids = [Int32](repeating: 0, count: 8192)
@@ -147,6 +157,8 @@ extension ProcessTree {
         return result
     }
 
+    #endif
+
     /// Claude's native binaries are named `claude` or by version under `claude/versions/`; Codex's `codex`.
     static func agentKind(executablePath path: String) -> AgentKind? {
         let name = URL(fileURLWithPath: path).lastPathComponent
@@ -155,6 +167,7 @@ extension ProcessTree {
         return nil
     }
 
+    #if canImport(Darwin)
     public static func workingDirectory(pid: Int32) -> String? {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
@@ -163,4 +176,5 @@ extension ProcessTree {
             String(decoding: buffer.prefix(while: { $0 != 0 }), as: UTF8.self)
         }
     }
+    #endif
 }

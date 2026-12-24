@@ -173,7 +173,7 @@ struct DecisionTests {
 
 struct HeldSocketTests {
     @Test func heldRequestIsAnsweredLater() throws {
-        let path = "/tmp/as-hold-\(UUID().uuidString.prefix(6)).sock"
+        let path = FixtureLoader.shortTemporary("as-hold-\(UUID().uuidString.prefix(6)).sock").path
         let server = SocketServer(path: path) { _ in nil } holdHandler: { line in
             guard String(decoding: line, as: UTF8.self) == "decide" else { return nil }
             return { reply in

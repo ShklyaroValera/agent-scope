@@ -1,13 +1,23 @@
 #!/bin/bash
 # End-to-end: recorded fixtures → `agentscope hook` → (spool | socket) → app → `agentscope status`.
+# On Windows (Git Bash) the app is `agentscope serve`. BUILD_ARGS is passed to `swift build`.
 # Runs against an isolated AGENTSCOPE_HOME; briefly shows a second AgentScope icon in the menu bar.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build >/dev/null
-BIN="$(swift build --show-bin-path)"
+swift build ${BUILD_ARGS:-} >/dev/null
+BIN="$(swift build ${BUILD_ARGS:-} --show-bin-path)"
+APP=("$BIN/AgentScopeApp")
+SOCKET_TEST=-S
+PYTHON=python3
+if [[ "${OS:-}" == Windows_NT ]]; then
+  APP=("$BIN/agentscope" serve --no-open --port 47616)
+  SOCKET_TEST=-e  # Git Bash does not recognize Windows sockets
+  PYTHON=python
+fi
 FIXTURES=Tests/Fixtures/claude/2.1.283
 export AGENTSCOPE_HOME="$(mktemp -d /tmp/as-int.XXXXXX)"
+[[ "${OS:-}" == Windows_NT ]] && AGENTSCOPE_HOME="$(cygpath -m "$AGENTSCOPE_HOME")"
 APP_PID=""
 cleanup() {
   [[ -n "$APP_PID" ]] && kill "$APP_PID" 2>/dev/null || true
@@ -40,17 +50,17 @@ lines=$(wc -l < "$AGENTSCOPE_HOME/spool.ndjson" | tr -d ' ')
 "$BIN/agentscope" status >/dev/null 2>&1 && fail "status should fail while the app is down"
 
 # 2. Start the app: it replays the spool and listens.
-"$BIN/AgentScopeApp" &
+"${APP[@]}" &
 APP_PID=$!
-for _ in $(seq 50); do [[ -S "$AGENTSCOPE_HOME/agentscope.sock" ]] && break; sleep 0.1; done
-[[ -S "$AGENTSCOPE_HOME/agentscope.sock" ]] || fail "app did not open its socket"
+for _ in $(seq 50); do [ $SOCKET_TEST "$AGENTSCOPE_HOME/agentscope.sock" ] && break; sleep 0.1; done
+[ $SOCKET_TEST "$AGENTSCOPE_HOME/agentscope.sock" ] || fail "app did not open its socket"
 [[ ! -e "$AGENTSCOPE_HOME/spool.ndjson" ]] || fail "spool was not drained"
 
 # 3. Live events up to the permission request.
 for file in "$FIXTURES"/0[6-9]-*.json "$FIXTURES"/1[0-5]-*.json; do send "$file"; done
 sleep 0.3
 "$BIN/agentscope" status --json > "$AGENTSCOPE_HOME/status.json"
-python3 - "$AGENTSCOPE_HOME/status.json" <<'EOF'
+"$PYTHON" - "$AGENTSCOPE_HOME/status.json" <<'EOF'
 import json, sys
 status = json.load(open(sys.argv[1]))
 sessions = status["sessions"]
@@ -66,7 +76,7 @@ EOF
 # 4. The rest of the session.
 for file in "$FIXTURES"/1[6-9]-*.json "$FIXTURES"/2*.json; do send "$file"; done
 sleep 0.3
-"$BIN/agentscope" status --json | python3 -c '
+"$BIN/agentscope" status --json | "$PYTHON" -c '
 import json, sys
 status = json.load(sys.stdin)
 session = status["sessions"][0]

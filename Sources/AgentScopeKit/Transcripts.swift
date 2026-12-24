@@ -48,8 +48,7 @@ public struct TranscriptReader: Sendable {
     /// Large files are read over several polls, a chunk at a time, to keep memory flat.
     public mutating func readNew(maxBytes: Int = 8 * 1024 * 1024) -> [UsageSample] {
         // A stat is all an unchanged file costs.
-        var info = stat()
-        guard stat(url.path, &info) == 0, UInt64(info.st_size) != offset else { return [] }
+        guard let currentSize = Self.fileSize(url), currentSize != offset else { return [] }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
@@ -71,6 +70,15 @@ public struct TranscriptReader: Sendable {
         }
         remainder = Data(data)
         return samples
+    }
+
+    private static func fileSize(_ url: URL) -> UInt64? {
+        #if canImport(Darwin)
+        var info = stat()
+        return stat(url.path, &info) == 0 ? UInt64(info.st_size) : nil
+        #else
+        return ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.uint64Value
+        #endif
     }
 
     /// Frees the read buffer's spare capacity after a large chunk.
@@ -275,14 +283,15 @@ public final class TranscriptMonitor: @unchecked Sendable {
     /// (a session discovered from its transcript before the first hook arrived).
     @discardableResult
     public func track(sessionId: String, agent: AgentKind, path: String) -> String? {
-        if let existing = readers[path] {
+        let key = Self.key(path)
+        if let existing = readers[key] {
             guard existing.sessionId != sessionId else { return nil }
-            readers[path]?.sessionId = sessionId
+            readers[key]?.sessionId = sessionId
             return existing.sessionId
         }
         guard let format = Self.format(for: agent) else { return nil }
-        readers[path] = (sessionId, agent, TranscriptReader(url: URL(fileURLWithPath: path), format: format), UsageAccumulator())
-        if !path.contains("/subagents/"), let date = Self.header(of: URL(fileURLWithPath: path), agent: agent)?.started {
+        readers[key] = (sessionId, agent, TranscriptReader(url: URL(fileURLWithPath: path), format: format), UsageAccumulator())
+        if !key.contains("/subagents/"), let date = Self.header(of: URL(fileURLWithPath: path), agent: agent)?.started {
             startTimes.append((sessionId, date))
         }
         return nil
@@ -293,7 +302,17 @@ public final class TranscriptMonitor: @unchecked Sendable {
         return startTimes
     }
 
-    public func isTracking(_ path: String) -> Bool { readers[path] != nil }
+    public func isTracking(_ path: String) -> Bool { readers[Self.key(path)] != nil }
+
+    /// One spelling per file, so that it is counted once: on Windows hooks send "C:\\Users\\me\\…" and
+    /// directory listings give "C:/Users/me/…".
+    static func key(_ path: String) -> String {
+        #if os(Windows)
+        path.replacingOccurrences(of: "\\", with: "/").lowercased()
+        #else
+        path
+        #endif
+    }
 
     /// Starts following every transcript modified since `date`. Returns how many were added.
     @discardableResult
@@ -327,7 +346,7 @@ public final class TranscriptMonitor: @unchecked Sendable {
         transcriptFiles().compactMap { agent, file, modified, parent in
             guard parent == nil, now.timeIntervalSince(modified) < discoveryWindow else { return nil }
             guard let header = Self.header(of: file, agent: agent) else { return nil }
-            let id = readers[file.path]?.sessionId ?? header.id
+            let id = readers[Self.key(file.path)]?.sessionId ?? header.id
             guard !knownSessionIds.contains(id) else { return nil }
             return DiscoveredSession(
                 agent: agent, sessionId: id, cwd: header.cwd, path: file.path, lastModified: modified, entrypoint: header.entrypoint
@@ -350,11 +369,14 @@ public final class TranscriptMonitor: @unchecked Sendable {
                     if let date = modified(entry) { files.append((.claude, entry, date, nil)) }
                     continue
                 }
-                // <project>/<session-id>/subagents/agent-*.jsonl
+                // <project>/<session-id>/subagents/agent-*.jsonl, and subagents/workflows/<run>/agent-*.jsonl
                 let subagents = entry.appending(path: "subagents")
-                for file in (try? manager.contentsOfDirectory(at: subagents, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-                where file.pathExtension == "jsonl" {
-                    if let date = modified(file) { files.append((.claude, file, date, entry.lastPathComponent)) }
+                let runs = (try? manager.contentsOfDirectory(at: subagents.appending(path: "workflows"), includingPropertiesForKeys: nil)) ?? []
+                for folder in [subagents] + runs {
+                    for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+                    where file.pathExtension == "jsonl" && file.lastPathComponent.hasPrefix("agent-") {
+                        if let date = modified(file) { files.append((.claude, file, date, entry.lastPathComponent)) }
+                    }
                 }
             }
         }

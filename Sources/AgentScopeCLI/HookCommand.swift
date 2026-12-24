@@ -1,5 +1,7 @@
 import AgentScopeKit
+#if canImport(Darwin)
 import Darwin
+#endif
 import Foundation
 
 /// `agentscope hook --agent <a> [--event <e>] [--decide]`: forwards one hook payload to the app.
@@ -28,7 +30,7 @@ enum HookCommand {
         let raw = readStdin()
         let paths = AgentScopePaths.default
         let now = Date()
-        let pid = getpid()
+        let pid = ProcessInfo.processInfo.processIdentifier
 
         if FileManager.default.fileExists(atPath: paths.keepRawPayloadsFlag.path) {
             saveRawPayload(raw, agent: agent, event: event, at: now, pid: pid, paths: paths)
@@ -40,7 +42,7 @@ enum HookCommand {
             ts: now,
             hookPid: pid,
             cwd: FileManager.default.currentDirectoryPath,
-            ancestors: ProcessTree.ancestors(of: getppid()),
+            ancestors: ancestors(),
             rawPayload: raw,
             decide: decide
         )
@@ -65,9 +67,18 @@ enum HookCommand {
         }
     }
 
+    private static func ancestors() -> [ProcessEntry] {
+        #if os(Windows)
+        ProcessTree.ancestorChain(of: ProcessTree.parentPid())
+        #else
+        ProcessTree.ancestors(of: getppid())
+        #endif
+    }
+
     /// Agents write the payload and close stdin at once; never wait on a pipe that stays open.
     static let stdinTimeout: TimeInterval = 0.5
 
+    #if canImport(Darwin)
     static func readStdin() -> Data {
         guard isatty(STDIN_FILENO) == 0 else { return Data() }
         let deadline = Date().addingTimeInterval(stdinTimeout)
@@ -85,6 +96,8 @@ enum HookCommand {
         }
         return data
     }
+
+    #endif
 
     static func saveRawPayload(_ raw: Data, agent: String, event: String?, at date: Date, pid: Int32, paths: AgentScopePaths) {
         let directory = paths.rawPayloads.appending(path: agent)

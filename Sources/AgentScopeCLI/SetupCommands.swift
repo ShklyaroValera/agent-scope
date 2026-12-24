@@ -40,6 +40,11 @@ struct Setup: ParsableCommand {
                 print("✗ \(name): \(error)")
             }
         }
+        #if os(Windows)
+        if agent == nil || agent == .claude, !dryRun {
+            print("  Claude Code runs hooks in Git Bash; without Git for Windows they do nothing.")
+        }
+        #endif
         if !dryRun, !binary.contains(".app/") {
             print("Note: hooks point at \(binary). Re-run setup if you move it.")
         }
@@ -111,7 +116,7 @@ func tilde(_ url: URL) -> String {
 }
 
 func unifiedDiff(_ change: ConfigChange) -> String {
-    let directory = FileManager.default.temporaryDirectory.appending(path: "agentscope-diff-\(getpid())")
+    let directory = FileManager.default.temporaryDirectory.appending(path: "agentscope-diff-\(ProcessInfo.processInfo.processIdentifier)")
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let old = directory.appending(path: "before")
@@ -120,8 +125,15 @@ func unifiedDiff(_ change: ConfigChange) -> String {
     try? (change.deletesFile ? Data() : change.after).write(to: new)
 
     let process = Process()
+    #if os(Windows)
+    // Windows has no `diff`; Git, which the hooks need anyway, brings one.
+    process.executableURL = URL(fileURLWithPath: "C:/Windows/System32/cmd.exe")
+    process.currentDirectoryURL = directory
+    process.arguments = ["/c", "git", "diff", "--no-index", "--no-color", "before", "after"]
+    #else
     process.executableURL = URL(fileURLWithPath: "/usr/bin/diff")
     process.arguments = ["-u", "--label", tilde(change.file), "--label", tilde(change.file), old.path, new.path]
+    #endif
     let pipe = Pipe()
     process.standardOutput = pipe
     try? process.run()

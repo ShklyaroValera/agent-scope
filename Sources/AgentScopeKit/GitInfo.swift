@@ -38,7 +38,7 @@ public struct GitInfo: Hashable, Sendable {
                 return GitInfo(repo: directory.lastPathComponent, branch: branch, isWorktree: false)
             }
             let parent = directory.deletingLastPathComponent()
-            guard parent.path != directory.path, parent.path != "/" else { return nil }
+            guard parent.path.count < directory.path.count, parent.path != "/" else { return nil }
             directory = parent
         }
     }

@@ -30,12 +30,15 @@ public struct PriceTable: Sendable {
         self.prices = prices
     }
 
-    /// Anthropic first-party API rates, October 2026. GPT models are left out: Codex usually runs on a
+    /// Anthropic first-party API rates, December 2026. GPT models are left out: Codex usually runs on a
     /// ChatGPT plan, so a per-token estimate would mislead. Add them in prices.json if you pay per token.
     public static let defaults = PriceTable(prices: [
+        "claude-fable-5-2": ModelPrice(input: 8, output: 40, cacheRead: 0.20, contextWindow: 1_000_000),
+        "claude-mythos-5-2": ModelPrice(input: 8, output: 40, cacheRead: 0.20, contextWindow: 1_000_000),
         "claude-fable-5-1": ModelPrice(input: 10, output: 50, cacheRead: 0.25, contextWindow: 1_000_000),
         "claude-mythos-5-1": ModelPrice(input: 10, output: 50, cacheRead: 0.25, contextWindow: 1_000_000),
         "claude-fable-5": ModelPrice(input: 10, output: 50, contextWindow: 1_000_000),
+        "claude-opus-5-6": ModelPrice(input: 4, output: 20, cacheRead: 0.20, contextWindow: 1_000_000),
         "claude-opus-5-5": ModelPrice(input: 4, output: 20, cacheRead: 0.20, contextWindow: 1_000_000),
         "claude-opus-5": ModelPrice(input: 5, output: 25, contextWindow: 1_000_000),
         "claude-opus-4-8": ModelPrice(input: 5, output: 25, contextWindow: 1_000_000),
@@ -43,7 +46,8 @@ public struct PriceTable: Sendable {
         "claude-opus-4-6": ModelPrice(input: 5, output: 25, contextWindow: 1_000_000),
         "claude-opus-4-5": ModelPrice(input: 5, output: 25, contextWindow: 200_000),
         "claude-opus-4": ModelPrice(input: 15, output: 75, contextWindow: 200_000),
-        "claude-sonnet-5-5": ModelPrice(input: 2, output: 10, cacheRead: 0.20, contextWindow: 1_000_000),
+        "claude-sonnet-5-6": ModelPrice(input: 2, output: 10, cacheRead: 0.10, contextWindow: 1_000_000),
+        "claude-sonnet-5-5": ModelPrice(input: 2, output: 10, cacheRead: 0.10, contextWindow: 1_000_000),
         "claude-sonnet-5": ModelPrice(input: 2, output: 10, contextWindow: 1_000_000),
         "claude-sonnet-4-6": ModelPrice(input: 3, output: 15, contextWindow: 1_000_000),
         "claude-sonnet-4": ModelPrice(input: 3, output: 15, contextWindow: 200_000),

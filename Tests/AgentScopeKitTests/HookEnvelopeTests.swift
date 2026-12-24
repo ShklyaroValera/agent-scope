@@ -65,7 +65,12 @@ struct HookEnvelopeTests {
         let raw = #"{"session_id":"s1","tool_name":"Read","tool_input":{"file_path":"/tmp/a.png"},"tool_response":[{"type":"image","source":{"data":"\#(image)"}}]}"#
         let started = Date()
         let data = line(raw)
-        #expect(Date().timeIntervalSince(started) < 0.5)
+        #if os(Windows)
+        let limit = 2.0 // debug build on a shared CI machine
+        #else
+        let limit = 0.5
+        #endif
+        #expect(Date().timeIntervalSince(started) < limit)
         #expect(data.count < 2048)
         let envelope = try HookEnvelope(line: data.dropLast())
         #expect(envelope.payload["tool_input"]?["file_path"] == "/tmp/a.png")

@@ -108,11 +108,16 @@ struct SubagentTranscriptTests {
         let main = project.appending(path: "4f16a7d7-d2e1-4a39-a9c0-7c61b4c073e4.jsonl")
         try FileManager.default.copyItem(at: fixtures.appending(path: "claude-2.1.283.jsonl"), to: main)
         try FileManager.default.copyItem(at: fixtures.appending(path: "claude-2.1.283.jsonl"), to: subagents.appending(path: "agent-a1.jsonl"))
+        // Workflow runs keep their agents one level deeper, next to a journal that has no usage.
+        let workflow = subagents.appending(path: "workflows/wf_1")
+        try FileManager.default.createDirectory(at: workflow, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: fixtures.appending(path: "claude-2.1.283.jsonl"), to: workflow.appending(path: "agent-b1.jsonl"))
+        try Data("{}\n".utf8).write(to: workflow.appending(path: "journal.jsonl"))
 
         let monitor = TranscriptMonitor(home: home)
-        #expect(monitor.scan(modifiedSince: .distantPast) == 2)
+        #expect(monitor.scan(modifiedSince: .distantPast) == 3)
         let updates = monitor.poll()
-        #expect(updates.count == 16)
+        #expect(updates.count == 24)
         #expect(Set(updates.map(\.sessionId)) == ["4f16a7d7-d2e1-4a39-a9c0-7c61b4c073e4"])
         // Only the main transcript is offered as a session.
         try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: main.path)

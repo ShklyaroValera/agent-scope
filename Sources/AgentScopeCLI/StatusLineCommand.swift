@@ -15,7 +15,7 @@ enum StatusLineCommand {
         let paths = AgentScopePaths.default
         // Debug mode keeps a sample, as for hooks, so the field names are checked against a real payload.
         if FileManager.default.fileExists(atPath: paths.keepRawPayloadsFlag.path) {
-            HookCommand.saveRawPayload(raw, agent: "claude", event: "StatusLine", at: Date(), pid: getpid(), paths: paths)
+            HookCommand.saveRawPayload(raw, agent: "claude", event: "StatusLine", at: Date(), pid: ProcessInfo.processInfo.processIdentifier, paths: paths)
         }
         if let json = try? JSONValue(parsing: raw), let limits = AgentLimits.claudeStatusLine(json, at: Date()) {
             _ = SocketClient.send(limits.socketLine, to: paths.socket.path,
