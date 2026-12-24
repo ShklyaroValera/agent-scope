@@ -128,12 +128,41 @@ struct GraphLayoutTests {
         let all = GraphBuilder.build(sessions: states, now: now, showAll: true)
         #expect(all.agentCount == total)
         #expect(Set(all.nodes.map(\.id)).count == all.nodes.count)
-        // Finished ones share a column; running ones stay side by side.
-        #expect(try node(all, "agent:busy/old0").frame.minX == node(all, "agent:busy/old5").frame.minX)
-        #expect(try node(all, "agent:busy/old6").frame.minX > node(all, "agent:busy/old5").frame.maxX)
+        // 15 subagents make a 4-column grid, running ones first.
+        #expect(try node(all, "agent:busy/new0").frame.minY == node(all, "agent:busy/new3").frame.minY)
+        #expect(try node(all, "agent:busy/new4").frame.minX == node(all, "agent:busy/new0").frame.minX)
+        #expect(try node(all, "agent:busy/old0").frame.minY > node(all, "agent:busy/new0").frame.maxY)
         for (index, a) in all.nodes.enumerated() {
             #expect(a.frame.maxX <= all.size.width && a.frame.maxY <= all.size.height)
             for b in all.nodes.dropFirst(index + 1) { #expect(!a.frame.intersects(b.frame), "\(a.id) overlaps \(b.id)") }
+        }
+    }
+
+    @Test func showAllWrapsSessionsIntoRows() throws {
+        let store = EventStore(now: now)
+        store.processIsAlive = { _ in true }
+        for session in 0..<10 {
+            for index in 0..<(session % 2 == 0 ? 8 : 1) {
+                store.apply(AgentEvent(
+                    ts: now, agent: .claude, sessionId: "s\(session)", cwd: "/p", kind: .subagentStarted(id: "a\(index)", type: "Explore")
+                ))
+            }
+        }
+        let states = Array(store.sessions.values)
+        let all = GraphBuilder.build(sessions: states, now: now, showAll: true)
+        #expect(all.agentCount == 10 + 5 * 8 + 5)
+        let sessions = all.nodes.filter { if case .session = $0.kind { true } else { false } }
+        #expect(Set(sessions.map(\.frame.minY)).count > 1)
+        // Fits a 960 × 600 panel with readable cards; one row would need a third of that scale.
+        #expect(min(960 / all.size.width, 600 / all.size.height) > 0.35)
+        for (index, a) in all.nodes.enumerated() {
+            #expect(a.frame.minX >= 0 && a.frame.maxX <= all.size.width && a.frame.maxY <= all.size.height)
+            for b in all.nodes.dropFirst(index + 1) { #expect(!a.frame.intersects(b.frame), "\(a.id) overlaps \(b.id)") }
+        }
+        // Every session is connected at its top.
+        for session in sessions {
+            let edge = try #require(all.edges.first { $0.id == "bus->\(session.id)" })
+            #expect(edge.points.last == CGPoint(x: session.frame.midX, y: session.frame.minY))
         }
     }
 }

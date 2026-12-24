@@ -76,16 +76,16 @@ public enum GraphBuilder {
         public var horizontalGap: CGFloat = 40
         public var verticalGap: CGFloat = 76
         public var padding: CGFloat = 24
-        /// Between finished subagents listed in one column.
+        /// Between subagents listed in one column when every agent is shown.
         public var stackGap: CGFloat = 12
+        /// Width : height the sessions are wrapped towards when every agent is shown.
+        public var aspect: CGFloat = 1.7
         public init() {}
     }
 
     /// How long a finished call keeps its green "answer" flow.
     public static let answerFlowDuration: TimeInterval = 8
     public static let maxSubagents = 4
-    /// Rows per column of finished subagents when every agent is shown.
-    public static let finishedPerColumn = 6
     /// Finished subagents stay in the graph this long.
     public static let finishedSubagentRetention: TimeInterval = 20
 
@@ -101,7 +101,8 @@ public enum GraphBuilder {
     }
 
     /// `showAll` adds what the graph normally leaves out: idle sessions, subagents over `maxSubagents`
-    /// and those that finished a while ago.
+    /// and those that finished a while ago. To fit them all, subagents form a grid under their session,
+    /// sessions wrap into rows, and calls are only named on the agents' cards.
     public static func build(sessions: [SessionState], now: Date, showAll: Bool = false, metrics: Metrics = Metrics()) -> GraphModel {
         let ordered = order(sessions)
         guard !ordered.isEmpty else { return .empty }
@@ -116,8 +117,12 @@ public enum GraphBuilder {
 
         var nodes: [GraphNode] = []
         var edges: [GraphEdge] = []
-        let width = measure(root, metrics)
-        place(root, left: metrics.padding, top: metrics.padding, width: width, metrics: metrics, nodes: &nodes, edges: &edges)
+        if showAll {
+            placeRows(root, metrics: metrics, nodes: &nodes, edges: &edges)
+        } else {
+            let width = measure(root, metrics)
+            place(root, left: metrics.padding, top: metrics.padding, width: width, metrics: metrics, nodes: &nodes, edges: &edges)
+        }
         let bounds = nodes.reduce(CGRect.null) { $0.union($1.frame) }
         return GraphModel(
             nodes: nodes, edges: edges,
@@ -139,13 +144,11 @@ public enum GraphBuilder {
             id: "session:\(id)", kind: .session(sessionId: id), status: status, size: metrics.session,
             flow: status == .working ? .down : nil
         )
-        let shown = recentSubagents(of: state, now: now, limit: showAll ? .max : maxSubagents)
-        let earlier = showAll ? finishedColumns(of: state, excluding: shown, now: now, metrics: metrics) : []
         // Sessions that aren't working stay compact, apart from subagents that just handed back:
         // a background subagent's answer often arrives after main has ended its turn.
         guard !status.isResting else {
-            item.children = shown.filter { showAll || !$0.isActive }
-                .map { subagentItem($0, in: state, now: now, metrics: metrics) } + earlier
+            item.children = showAll ? subagentGrid(of: state, now: now, metrics: metrics) : recentSubagents(of: state, now: now)
+                .filter { !$0.isActive }.map { subagentItem($0, in: state, now: now, metrics: metrics) }
             return item
         }
         let mainNeedsYou = state.session.status == .needsYou && state.pendingAgentId == nil
@@ -155,6 +158,12 @@ public enum GraphBuilder {
             ))
         }
 
+        if showAll {
+            item.children += subagentGrid(of: state, now: now, metrics: metrics)
+            return item
+        }
+
+        let shown = recentSubagents(of: state, now: now)
         item.children += shown.map { subagentItem($0, in: state, now: now, metrics: metrics) }
 
         // The permission card already shows the main agent's blocked call.
@@ -164,31 +173,30 @@ public enum GraphBuilder {
             let mainChain = shown.isEmpty ? mainCalls : mainCalls.filter { $0.finishedAt == nil }
             item.children += chain(mainChain, sessionId: id, now: now, metrics: metrics)
         }
-        item.children += earlier
         return item
     }
 
     /// Running subagents, plus finished ones for a few seconds so the answer is seen arriving; in start order.
-    private static func recentSubagents(of state: SessionState, now: Date, limit: Int) -> [AgentNode] {
+    private static func recentSubagents(of state: SessionState, now: Date) -> [AgentNode] {
         let subagents = state.nodes.filter { node in
             node.parentId != nil && (node.isActive || node.justFinished(at: now))
         }
-        let shown = Set((subagents.filter(\.isActive) + subagents.filter { !$0.isActive }.reversed()).prefix(limit).map(\.id))
+        let shown = Set((subagents.filter(\.isActive) + subagents.filter { !$0.isActive }.reversed()).prefix(maxSubagents).map(\.id))
         return subagents.filter { shown.contains($0.id) }
     }
 
-    /// Subagents that finished a while ago, in columns without their calls so dozens of them stay readable.
-    private static func finishedColumns(of state: SessionState, excluding shown: [AgentNode], now: Date, metrics: Metrics) -> [Item] {
-        let shownIds = Set(shown.map(\.id))
-        let items = state.nodes.filter { $0.parentId != nil && !shownIds.contains($0.id) }.map { node in
-            Item(
-                id: "agent:\(node.id)", kind: .subagent(sessionId: state.session.id, nodeId: node.id),
-                status: node.graphStatus(at: now), size: metrics.subagent
-            )
+    /// Every subagent, running ones first, row by row in a roughly square grid. Each column hangs off its top card.
+    private static func subagentGrid(of state: SessionState, now: Date, metrics: Metrics) -> [Item] {
+        let subagents = state.nodes.filter { $0.parentId != nil }
+        let items = (subagents.filter(\.isActive) + subagents.filter { !$0.isActive }).map { node in
+            var item = subagentItem(node, in: state, now: now, metrics: metrics)
+            item.children = []
+            return item
         }
-        return stride(from: 0, to: items.count, by: finishedPerColumn).map { start in
-            var head = items[start]
-            head.stacked = Array(items[(start + 1)..<max(start + 1, min(start + finishedPerColumn, items.count))])
+        let columns = Int(Double(items.count).squareRoot().rounded(.up))
+        return (0..<columns).map { column in
+            var head = items[column]
+            head.stacked = stride(from: column + columns, to: items.count, by: columns).map { items[$0] }
             return head
         }
     }
@@ -227,6 +235,92 @@ public enum GraphBuilder {
         let children = item.children.map { measure($0, metrics) }
         let childrenWidth = children.reduce(0, +) + metrics.horizontalGap * CGFloat(max(0, children.count - 1))
         return max(item.size.width, childrenWidth)
+    }
+
+    private static func height(_ item: Item, _ metrics: Metrics) -> CGFloat {
+        let own = item.stacked.reduce(item.size.height) { $0 + metrics.stackGap + $1.size.height }
+        return max(own, item.children.map { item.size.height + metrics.verticalGap + height($0, metrics) }.max() ?? 0)
+    }
+
+    /// Breaks the root's children into rows no wider than `limit` (a single wider child gets its own row).
+    private static func rows(of items: [Item], limit: CGFloat, _ metrics: Metrics) -> [[Item]] {
+        var rows: [[Item]] = []
+        var width: CGFloat = 0
+        for item in items {
+            let itemWidth = measure(item, metrics)
+            if rows.isEmpty || width + metrics.horizontalGap + itemWidth > limit {
+                rows.append([item])
+                width = itemWidth
+            } else {
+                rows[rows.count - 1].append(item)
+                width += metrics.horizontalGap + itemWidth
+            }
+        }
+        return rows
+    }
+
+    private static func width(of row: [Item], _ metrics: Metrics) -> CGFloat {
+        row.reduce(-metrics.horizontalGap) { $0 + metrics.horizontalGap + measure($1, metrics) }
+    }
+
+    /// Lays the root's children out in as many rows as fill `metrics.aspect` best. Rows after the first
+    /// hang off a trunk along the left side.
+    private static func placeRows(_ root: Item, metrics: Metrics, nodes: inout [GraphNode], edges: inout [GraphEdge]) {
+        let total = width(of: root.children, metrics)
+        let candidates = (1...max(1, root.children.count)).map { rows(of: root.children, limit: total / CGFloat($0), metrics) }
+        // The size a viewport of that aspect needs to show all rows; smaller means larger cards.
+        func extent(_ rows: [[Item]]) -> CGFloat {
+            let rowsWidth = rows.map { width(of: $0, metrics) }.max() ?? 0
+            let rowsHeight = rows.reduce(root.size.height) { sum, row in
+                sum + metrics.verticalGap + (row.map { height($0, metrics) }.max() ?? 0)
+            }
+            return max(rowsWidth, rowsHeight * metrics.aspect)
+        }
+        let best = candidates.min { extent($0) < extent($1) } ?? []
+        guard best.count > 1 else {
+            let only = max(measure(root, metrics), total)
+            place(root, left: metrics.padding, top: metrics.padding, width: only, metrics: metrics, nodes: &nodes, edges: &edges)
+            return
+        }
+
+        let trunkX = metrics.padding
+        let left = trunkX + metrics.horizontalGap
+        let rowsWidth = max(root.size.width, best.map { width(of: $0, metrics) }.max() ?? 0)
+        let centerX = (left + rowsWidth / 2).rounded()
+        let frame = CGRect(
+            x: centerX - root.size.width / 2, y: metrics.padding, width: root.size.width, height: root.size.height
+        )
+        nodes.append(GraphNode(id: root.id, kind: root.kind, status: root.status, frame: frame))
+        let firstBus = frame.maxY + metrics.verticalGap / 2
+        edges.append(GraphEdge(
+            id: "\(root.id)->bus", points: [CGPoint(x: centerX, y: frame.maxY), CGPoint(x: centerX, y: firstBus)], status: .idle, flow: nil
+        ))
+        var rowTop = frame.maxY + metrics.verticalGap
+        var busY = firstBus
+        for (index, row) in best.enumerated() {
+            busY = rowTop - metrics.verticalGap / 2
+            var x = left + (rowsWidth - width(of: row, metrics)) / 2
+            var lastCenter = trunkX
+            for child in row {
+                let childWidth = measure(child, metrics)
+                let childX = (x + childWidth / 2).rounded()
+                place(child, left: x, top: rowTop, width: childWidth, metrics: metrics, nodes: &nodes, edges: &edges)
+                edges.append(GraphEdge(
+                    id: "bus->\(child.id)", points: [CGPoint(x: childX, y: busY), CGPoint(x: childX, y: rowTop)],
+                    status: child.status, flow: child.flow
+                ))
+                lastCenter = childX
+                x += childWidth + metrics.horizontalGap
+            }
+            let busRight = index == 0 ? max(lastCenter, centerX) : lastCenter
+            edges.append(GraphEdge(
+                id: "\(root.id)-bus\(index)", points: [CGPoint(x: trunkX, y: busY), CGPoint(x: busRight, y: busY)], status: .idle, flow: nil
+            ))
+            rowTop += (row.map { height($0, metrics) }.max() ?? 0) + metrics.verticalGap
+        }
+        edges.append(GraphEdge(
+            id: "\(root.id)-trunk", points: [CGPoint(x: trunkX, y: firstBus), CGPoint(x: trunkX, y: busY)], status: .idle, flow: nil
+        ))
     }
 
     private static func place(

@@ -18,7 +18,7 @@ struct GraphPanel: View {
         VStack(spacing: 0) {
             header(states, store: store, currentAgents: current.agentCount)
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                GraphView(graph: graph, states: store.sessions, now: context.date)
+                GraphView(graph: graph, states: store.sessions, now: context.date, showsAll: showAll)
             }
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.hairline))
