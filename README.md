@@ -59,6 +59,11 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows-app.ps1
 build\windows\AgentScope.exe
 ```
 
+<p>
+  <img src="docs/images/windows-window.png" width="560" alt="AgentScope window on Windows">
+  <img src="docs/images/windows-tray-panel.png" width="250" alt="Session list at the tray icon">
+</p>
+
 `scripts\install-windows-app.ps1` adds it to the Start menu and starts it with Windows; `-Uninstall` undoes both. Closing the window keeps AgentScope in the tray; right-click the icon to quit or to change these settings. `--tray` starts it without the window.
 
 Claude Code is supported; Codex CLI sessions show up from their transcripts, without hooks. There are no Allow / Deny buttons or plan limits. Data is in `%USERPROFILE%\.agentscope`. Smart App Control blocks unsigned programs, both the Swift compiler and your own build.
