@@ -41,6 +41,16 @@ public struct GraphModel: Sendable {
 
     public static let empty = GraphModel(nodes: [], edges: [], size: .zero)
 
+    /// Agents drawn: sessions' main agents plus subagents.
+    public var agentCount: Int {
+        nodes.count { node in
+            switch node.kind {
+            case .session, .subagent: true
+            case .root, .tool, .permission: false
+            }
+        }
+    }
+
     /// The area a session and everything under it occupy, for focusing on it.
     public func bounds(ofSession sessionId: String) -> CGRect? {
         let frames = nodes.compactMap { node -> CGRect? in
@@ -66,12 +76,16 @@ public enum GraphBuilder {
         public var horizontalGap: CGFloat = 40
         public var verticalGap: CGFloat = 76
         public var padding: CGFloat = 24
+        /// Between finished subagents listed in one column.
+        public var stackGap: CGFloat = 12
         public init() {}
     }
 
     /// How long a finished call keeps its green "answer" flow.
     public static let answerFlowDuration: TimeInterval = 8
     public static let maxSubagents = 4
+    /// Rows per column of finished subagents when every agent is shown.
+    public static let finishedPerColumn = 6
     /// Finished subagents stay in the graph this long.
     public static let finishedSubagentRetention: TimeInterval = 20
 
@@ -82,9 +96,13 @@ public enum GraphBuilder {
         var size: CGSize
         var flow: EdgeFlow?
         var children: [Item] = []
+        /// Siblings listed right below this item, sharing its edge. Only on items without children.
+        var stacked: [Item] = []
     }
 
-    public static func build(sessions: [SessionState], now: Date, metrics: Metrics = Metrics()) -> GraphModel {
+    /// `showAll` adds what the graph normally leaves out: idle sessions, subagents over `maxSubagents`
+    /// and those that finished a while ago.
+    public static func build(sessions: [SessionState], now: Date, showAll: Bool = false, metrics: Metrics = Metrics()) -> GraphModel {
         let ordered = order(sessions)
         guard !ordered.isEmpty else { return .empty }
         let idle = ordered.filter { $0.session.status.isResting }.count
@@ -93,7 +111,8 @@ public enum GraphBuilder {
             size: metrics.root
         )
         // Idle and ended sessions are only counted on the root node; the graph shows what is going on.
-        root.children = ordered.filter { $0.displayStatus != .idle }.map { sessionItem($0, now: now, metrics: metrics) }
+        root.children = ordered.filter { showAll || $0.displayStatus != .idle }
+            .map { sessionItem($0, now: now, showAll: showAll, metrics: metrics) }
 
         var nodes: [GraphNode] = []
         var edges: [GraphEdge] = []
@@ -113,18 +132,20 @@ public enum GraphBuilder {
         return active + resting
     }
 
-    private static func sessionItem(_ state: SessionState, now: Date, metrics: Metrics) -> Item {
+    private static func sessionItem(_ state: SessionState, now: Date, showAll: Bool, metrics: Metrics) -> Item {
         let id = state.session.id
         let status = state.displayStatus
         var item = Item(
             id: "session:\(id)", kind: .session(sessionId: id), status: status, size: metrics.session,
             flow: status == .working ? .down : nil
         )
+        let shown = recentSubagents(of: state, now: now, limit: showAll ? .max : maxSubagents)
+        let earlier = showAll ? finishedColumns(of: state, excluding: shown, now: now, metrics: metrics) : []
         // Sessions that aren't working stay compact, apart from subagents that just handed back:
         // a background subagent's answer often arrives after main has ended its turn.
         guard !status.isResting else {
-            item.children = recentSubagents(of: state, now: now).filter { !$0.isActive }
-                .map { subagentItem($0, in: state, now: now, metrics: metrics) }
+            item.children = shown.filter { showAll || !$0.isActive }
+                .map { subagentItem($0, in: state, now: now, metrics: metrics) } + earlier
             return item
         }
         let mainNeedsYou = state.session.status == .needsYou && state.pendingAgentId == nil
@@ -134,7 +155,6 @@ public enum GraphBuilder {
             ))
         }
 
-        let shown = recentSubagents(of: state, now: now)
         item.children += shown.map { subagentItem($0, in: state, now: now, metrics: metrics) }
 
         // The permission card already shows the main agent's blocked call.
@@ -144,16 +164,33 @@ public enum GraphBuilder {
             let mainChain = shown.isEmpty ? mainCalls : mainCalls.filter { $0.finishedAt == nil }
             item.children += chain(mainChain, sessionId: id, now: now, metrics: metrics)
         }
+        item.children += earlier
         return item
     }
 
     /// Running subagents, plus finished ones for a few seconds so the answer is seen arriving; in start order.
-    private static func recentSubagents(of state: SessionState, now: Date) -> [AgentNode] {
+    private static func recentSubagents(of state: SessionState, now: Date, limit: Int) -> [AgentNode] {
         let subagents = state.nodes.filter { node in
             node.parentId != nil && (node.isActive || node.justFinished(at: now))
         }
-        let shown = Set((subagents.filter(\.isActive) + subagents.filter { !$0.isActive }.reversed()).prefix(maxSubagents).map(\.id))
+        let shown = Set((subagents.filter(\.isActive) + subagents.filter { !$0.isActive }.reversed()).prefix(limit).map(\.id))
         return subagents.filter { shown.contains($0.id) }
+    }
+
+    /// Subagents that finished a while ago, in columns without their calls so dozens of them stay readable.
+    private static func finishedColumns(of state: SessionState, excluding shown: [AgentNode], now: Date, metrics: Metrics) -> [Item] {
+        let shownIds = Set(shown.map(\.id))
+        let items = state.nodes.filter { $0.parentId != nil && !shownIds.contains($0.id) }.map { node in
+            Item(
+                id: "agent:\(node.id)", kind: .subagent(sessionId: state.session.id, nodeId: node.id),
+                status: node.graphStatus(at: now), size: metrics.subagent
+            )
+        }
+        return stride(from: 0, to: items.count, by: finishedPerColumn).map { start in
+            var head = items[start]
+            head.stacked = Array(items[(start + 1)..<max(start + 1, min(start + finishedPerColumn, items.count))])
+            return head
+        }
     }
 
     private static func subagentItem(_ node: AgentNode, in state: SessionState, now: Date, metrics: Metrics) -> Item {
@@ -199,6 +236,14 @@ public enum GraphBuilder {
         let centerX = (left + width / 2).rounded()
         let frame = CGRect(x: centerX - item.size.width / 2, y: top, width: item.size.width, height: item.size.height)
         nodes.append(GraphNode(id: item.id, kind: item.kind, status: item.status, frame: frame))
+        var stackTop = frame.maxY + metrics.stackGap
+        for other in item.stacked {
+            nodes.append(GraphNode(
+                id: other.id, kind: other.kind, status: other.status,
+                frame: CGRect(x: frame.minX, y: stackTop, width: other.size.width, height: other.size.height)
+            ))
+            stackTop += other.size.height + metrics.stackGap
+        }
         guard !item.children.isEmpty else { return }
 
         let widths = item.children.map { measure($0, metrics) }

@@ -5,14 +5,18 @@ struct GraphPanel: View {
     @Environment(AppModel.self) private var model
     /// The event log under the graph; closed by default, opened from the header.
     @AppStorage("graph.logVisible") private var logVisible = false
+    /// Also draws idle sessions and every subagent, not just the current ones.
+    @AppStorage("graph.showAll") private var showAll = false
 
     var body: some View {
         let store = model.activeStore
         let states = Array(store.sessions.values)
+        // Rebuilt when sessions change, not every second; the timeline only refreshes elapsed times.
+        let now = Date()
+        let current = GraphBuilder.build(sessions: states, now: now)
+        let graph = showAll ? GraphBuilder.build(sessions: states, now: now, showAll: true) : current
         VStack(spacing: 0) {
-            header(states, store: store)
-            // Rebuilt when sessions change, not every second; the timeline only refreshes elapsed times.
-            let graph = GraphBuilder.build(sessions: states, now: Date())
+            header(states, store: store, currentAgents: current.agentCount)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 GraphView(graph: graph, states: store.sessions, now: context.date)
             }
@@ -35,7 +39,7 @@ struct GraphPanel: View {
         .background(Palette.surface)
     }
 
-    private func header(_ states: [SessionState], store: EventStore) -> some View {
+    private func header(_ states: [SessionState], store: EventStore, currentAgents: Int) -> some View {
         let agents = states.reduce(0) { $0 + $1.nodes.count }
         let needsYou = states.filter { $0.session.status == .needsYou }.count
         return HStack(spacing: 10) {
@@ -50,6 +54,7 @@ struct GraphPanel: View {
                 stat(store.callsPerMinute(), "calls/min")
                 stat(needsYou, "needs you")
             }
+            if agents > currentAgents { showAllButton(hidden: agents - currentAgents) }
             KeepAwakeMenu(mode: Bindable(model).keepAwakeMode)
                 .padding(.leading, 6)
             Button {
@@ -68,6 +73,25 @@ struct GraphPanel: View {
         .padding(.horizontal, 24)
         .frame(height: 56)
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+    }
+
+    private func showAllButton(hidden: Int) -> some View {
+        Button {
+            showAll.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: showAll ? "eye" : "eye.slash").font(.system(size: 11, weight: .medium))
+                Text(showAll ? "All agents" : "\(hidden) hidden").font(.ui(12, .medium))
+            }
+            .foregroundStyle(showAll ? Palette.call : Palette.textSecondary)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(showAll ? Palette.call.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(HoverButtonStyle(cornerRadius: 6))
+        .keyboardShortcut("a", modifiers: [.command, .option])
+        .help(showAll ? "Show only current agents (⌥⌘A)" : "Show all agents, including idle and finished ones (⌥⌘A)")
+        .padding(.leading, 6)
     }
 
     private func stat(_ value: Int, _ label: String) -> some View {
