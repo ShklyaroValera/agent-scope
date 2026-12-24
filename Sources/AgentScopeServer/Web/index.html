@@ -86,6 +86,9 @@ h1{font-size:15px;font-weight:600;margin:0;flex:1}
 #feed{height:148px;overflow:auto;margin:0 20px 16px;background:var(--feed);color:#D1D1D6;border-radius:12px;padding:10px 16px;font-size:11px;line-height:1.75}
 #feed div{white-space:pre}#feed time{color:#98989D}
 #feed .a-claude{color:#F0A58A}#feed .a-codex{color:#E5E5EA}#feed .a-copilot{color:#C7B2F5}#feed .m-needsYou{color:#F5B963}#feed .m-failed{color:#F28B8B}
+/* The small window at the tray icon (?panel) is the session list alone. */
+#open{margin-top:8px;text-align:center}
+body.panel main{display:none}body.panel aside{width:100%;border:0}
 [hidden]{display:none!important}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(232,137,12,.45)}70%{box-shadow:0 0 0 10px rgba(232,137,12,0)}100%{box-shadow:0 0 0 0 rgba(232,137,12,0)}}
 .node.session.needsYou,.row.needsYou .dot{animation:pulse 1.8s ease-out infinite}
@@ -99,6 +102,7 @@ h1{font-size:15px;font-weight:600;margin:0;flex:1}
   <div id="rows"></div>
   <div id="today"><div class="label">TODAY</div>
     <p>Tool calls <b id="t-calls">–</b></p><p>Tokens <b id="t-tokens">–</b></p><p title="API list prices; a subscription plan is billed differently">Est. cost <b id="t-cost">–</b></p></div>
+  <button class="button" id="open" hidden>Open AgentScope</button>
 </aside>
 <main>
   <header><h1>Agent graph</h1><div id="counts"></div>
@@ -118,7 +122,19 @@ const $ = id => document.getElementById(id);
 const el = (cls, text, tag = "div") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const add = (parent, ...children) => { parent.append(...children); return parent; };
 const clock = ms => new Date(+ms).toLocaleTimeString("en-GB");
-let state = null, selected = null, statuses = null;
+let state = null, selected = null, statuses = null, wanted = null;
+// Set inside the Windows app, which has its own notifications.
+const host = window.chrome && window.chrome.webview, panel = !!host && location.search === "?panel";
+document.body.classList.toggle("panel", panel);
+$("open").hidden = !panel;
+$("open").onclick = () => host.postMessage("open");
+if (host) host.addEventListener("message", e => {
+  if (typeof e.data === "string" && e.data.startsWith("session:")) { wanted = e.data.slice(8); showWanted(); }
+});
+function showWanted() {
+  if (!wanted || !state || !state.sessions.some(s => s.id === wanted)) return;
+  selected = null; select(wanted, true); wanted = null;
+}
 
 // ---- Cards
 const cards = {
@@ -225,7 +241,7 @@ const rows = new Map();
 function drawRow(s, old) {
   const e = old || el("", null, "button");
   e.className = `row ${s.status}` + (s.warning ? " warn" : "");
-  e.setAttribute("aria-pressed", s.id === selected); e.title = s.subtitle; e.onclick = () => select(s.id, true);
+  e.setAttribute("aria-pressed", s.id === selected); e.title = s.subtitle; e.onclick = () => panel ? host.postMessage("open:" + s.id) : select(s.id, true);
   e.replaceChildren(el("badge " + s.agent, s.badge), add(el(), el("", s.name, "b"), el("cut", s.subtitle, "small")), el("dot"));
   return e;
 }
@@ -249,14 +265,14 @@ function render() {
 function notice(text) { $("notice").hidden = !text; $("notice").textContent = text || ""; }
 function announce() {
   const now = new Map(state.sessions.map(s => [s.id, s.status]));
-  if (statuses && "Notification" in window && Notification.permission === "granted") for (const s of state.sessions) {
+  if (!host && statuses && "Notification" in window && Notification.permission === "granted") for (const s of state.sessions) {
     if (statuses.get(s.id) === s.status || !statuses.has(s.id)) continue;
     const text = s.status === "needsYou" ? "needs you" : s.status === "yourTurn" ? "finished its turn" : null;
     if (text) new Notification(`${s.name} ${text}`, { body: s.place, tag: s.id });
   }
   statuses = now;
 }
-if ("Notification" in window && Notification.permission === "default") {
+if (!host && "Notification" in window && Notification.permission === "default") {
   $("notify").hidden = false;
   $("notify").onclick = async () => { await Notification.requestPermission(); $("notify").hidden = true; };
 }
@@ -266,7 +282,7 @@ async function poll() {
     if (!response.ok) throw new Error(response.status);
     state = await response.json();
     if (selected && !state.sessions.some(s => s.id === selected)) selected = null;
-    render(); announce();
+    render(); announce(); showWanted();
     notice(state.hooksInstalled ? "" : "Showing sessions from transcripts only. Run “agentscope setup” to see tool calls, subagents and permission requests.");
   } catch (error) { console.error(error); notice("AgentScope is not answering. Start it again with “agentscope serve”."); }
   setTimeout(poll, 1000);

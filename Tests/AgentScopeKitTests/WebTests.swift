@@ -45,6 +45,39 @@ struct WebDashboardTests {
     }
 }
 
+@MainActor
+struct AgentAlertsTests {
+    private func store(_ now: Date) -> EventStore {
+        let store = EventStore(now: now)
+        store.apply(AgentEvent(ts: now, agent: .claude, sessionId: "s", cwd: "/dev/demo", kind: .promptSubmitted))
+        return store
+    }
+
+    @Test func aRequestIsAnnouncedOnce() {
+        let now = Date()
+        let store = EventStore.mock(now: now)
+        let alerts = AgentAlerts(launchedAt: now)
+        let first = alerts.due(in: store, finishedTurns: true, now: now)
+        #expect(first.filter { $0.title == "Copilot CLI needs you" }.map(\.body) == ["rm -rf ./build · dotfiles"])
+        #expect(alerts.due(in: store, finishedTurns: true, now: now).isEmpty)
+    }
+
+    @Test func finishedTurnsFollowTheSetting() {
+        let now = Date()
+        let store = store(now)
+        let alerts = AgentAlerts(launchedAt: now)
+        store.apply(AgentEvent(ts: now.addingTimeInterval(60), agent: .claude, sessionId: "s", cwd: "/dev/demo", kind: .turnFinished))
+        // Off: nothing now, and nothing later for the same turn.
+        #expect(alerts.due(in: store, finishedTurns: false, now: now).isEmpty)
+        #expect(alerts.due(in: store, finishedTurns: true, now: now).isEmpty)
+        let fresh = AgentAlerts(launchedAt: now).due(in: store, finishedTurns: true, now: now)
+        #expect(fresh.map(\.title) == ["Claude Code finished"])
+        #expect(fresh.first?.body == "demo · 1m · 0 calls")
+        // Turns from before the start are old news.
+        #expect(AgentAlerts(launchedAt: now.addingTimeInterval(120)).due(in: store, finishedTurns: true, now: now).isEmpty)
+    }
+}
+
 struct WindowsPathTests {
     @Test func pathsAreShownRelativeToTheFolder() {
         #expect(ToolSummary.relative(#"C:\dev\app\src\a.ts"#, to: #"c:\dev\app"#) == "src/a.ts")

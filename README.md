@@ -52,7 +52,16 @@ swift build -c release --product agentscope
 
 If fetching `swift-argument-parser` fails with "unable to create symlink", turn on Developer Mode in Windows and run `git config --global core.symlinks true`.
 
-Claude Code is supported; Codex CLI sessions show up from their transcripts, without hooks. There are no Allow / Deny buttons, plan limits or menu bar icon. Data is in `%USERPROFILE%\.agentscope`. Smart App Control blocks unsigned programs, both the Swift compiler and your own build.
+For a window of its own, a tray icon and notifications instead of the browser, build the tray app in an "x64 Native Tools" prompt. The script downloads Microsoft's WebView2 SDK from nuget.org.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-windows-app.ps1
+build\windows\AgentScope.exe
+```
+
+Closing the window keeps AgentScope in the tray; right-click the icon to quit. `--tray` starts it without the window.
+
+Claude Code is supported; Codex CLI sessions show up from their transcripts, without hooks. There are no Allow / Deny buttons or plan limits. Data is in `%USERPROFILE%\.agentscope`. Smart App Control blocks unsigned programs, both the Swift compiler and your own build.
 
 ## Connect your agents
 
