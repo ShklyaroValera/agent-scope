@@ -43,7 +43,7 @@ Builds without a Developer ID signature need `xattr -cr /Applications/AgentScope
 
 ### Windows (from source)
 
-On Windows the CLI is the whole program: `agentscope serve` collects events and shows the graph in the browser, on `127.0.0.1` only. It needs Windows 10 or later, [Swift 6](https://www.swift.org/install/windows/) with the Visual Studio Build Tools, and Git for Windows (Claude Code runs hooks in Git Bash).
+On Windows, `agentscope serve` collects events and shows the graph in the browser, on `127.0.0.1` only. It needs Windows 10 or later, [Swift 6](https://www.swift.org/install/windows/) with the Visual Studio Build Tools, and Git for Windows (Claude Code runs hooks in Git Bash).
 
 ```powershell
 swift build -c release --product agentscope
@@ -59,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows-app.ps1
 build\windows\AgentScope.exe
 ```
 
-Closing the window keeps AgentScope in the tray; right-click the icon to quit. `--tray` starts it without the window.
+`scripts\install-windows-app.ps1` adds it to the Start menu and starts it with Windows; `-Uninstall` undoes both. Closing the window keeps AgentScope in the tray; right-click the icon to quit or to change these settings. `--tray` starts it without the window.
 
 Claude Code is supported; Codex CLI sessions show up from their transcripts, without hooks. There are no Allow / Deny buttons or plan limits. Data is in `%USERPROFILE%\.agentscope`. Smart App Control blocks unsigned programs, both the Swift compiler and your own build.
 
@@ -107,7 +107,7 @@ All three agents send Claude-style hook payloads; each agent's quirks are covere
 
 ## Privacy
 
-AgentScope makes no network connections. (On Windows, `agentscope serve` listens on `127.0.0.1` for your browser and refuses requests addressed to any other host name.) Hook payloads stay in memory; only daily counters are written to disk (`~/Library/Application Support/AgentScope/stats.json`). Prompt text is dropped on arrival. **Settings → Debugging → Keep raw hook payloads** is the one exception: it saves raw payloads for building test fixtures and is off by default.
+AgentScope makes no network connections. (On Windows, `agentscope serve` listens on `127.0.0.1` for your browser or the tray app, and refuses requests addressed to any other host name. The tray app shows its page with Microsoft's WebView2, which may contact Microsoft on its own.) Hook payloads stay in memory; only daily counters are written to disk (`~/Library/Application Support/AgentScope/stats.json`). Prompt text is dropped on arrival. **Settings → Debugging → Keep raw hook payloads** is the one exception: it saves raw payloads for building test fixtures and is off by default.
 
 ## Development
 

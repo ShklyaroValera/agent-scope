@@ -27,7 +27,7 @@ const wchar_t *kMainClass = L"AgentScopeMain";
 const wchar_t *kPanelClass = L"AgentScopePanel";
 constexpr UINT kTrayMessage = WM_APP + 1, kUpdate = WM_APP + 2, kNotify = WM_APP + 3;
 constexpr UINT kTrayId = 1;
-enum Command : UINT { kOpen = 1, kFinished, kQuit };
+enum Command : UINT { kOpen = 1, kFinished, kStartup, kQuit };
 
 struct Update { int active, dot; std::wstring tooltip; };
 struct Notice { std::wstring title, body, session; bool urgent; };
@@ -317,10 +317,38 @@ void toggle_panel() {
     if (g_panel.controller) g_panel.controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
 }
 
+// ---- Start with Windows (in the tray), the usual per-user registry entry
+
+const wchar_t *kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+std::wstring startup_command() {
+    wchar_t path[32768];
+    DWORD length = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
+    return L"\"" + std::wstring(path, length) + L"\" --tray";
+}
+
+/// Also false for an entry of a copy in another folder, so that turning it on moves it here.
+bool starts_with_windows() {
+    wchar_t value[32768];
+    DWORD size = sizeof value;
+    return RegGetValueW(HKEY_CURRENT_USER, kRunKey, L"AgentScope", RRF_RT_REG_SZ, nullptr, value, &size) == ERROR_SUCCESS
+        && _wcsicmp(value, startup_command().c_str()) == 0;
+}
+
+void toggle_startup() {
+    if (starts_with_windows()) {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, L"AgentScope");
+    } else {
+        std::wstring command = startup_command();
+        RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, L"AgentScope", REG_SZ, command.c_str(), DWORD((command.size() + 1) * sizeof(wchar_t)));
+    }
+}
+
 void show_menu(int x, int y) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, kOpen, L"Open AgentScope");
     AppendMenuW(menu, MF_STRING | (g_notify_finished ? MF_CHECKED : 0), kFinished, L"Notify when an agent finishes");
+    AppendMenuW(menu, MF_STRING | (starts_with_windows() ? MF_CHECKED : 0), kStartup, L"Start with Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kQuit, L"Quit");
     SetMenuDefaultItem(menu, kOpen, FALSE);
@@ -333,6 +361,7 @@ void show_menu(int x, int y) {
         g_notify_finished = !g_notify_finished;
         if (g_on_notify_finished) g_on_notify_finished(g_notify_finished);
         break;
+    case kStartup: toggle_startup(); break;
     case kQuit: DestroyWindow(g_main.window); break;
     }
 }
