@@ -111,14 +111,25 @@ struct WindowsProcessTests {
         let server = WebServer(port: port) { WebResponse(type: "text/plain", body: Data($0.path.utf8)) }
         try server.start()
         defer { server.stop() }
+        // Not URLSession, which does not let the Host header be changed.
         func get(_ host: String) throws -> String {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "C:/Windows/System32/curl.exe")
-            process.arguments = ["-s", "-H", "Host: \(host)", "http://127.0.0.1:\(port)/hello"]
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            try process.run()
-            return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let fd = try #require(Winsock.open(family: AF_INET))
+            defer { Winsock.close(fd) }
+            var address = sockaddr_in()
+            address.sin_family = ADDRESS_FAMILY(AF_INET)
+            address.sin_port = port.bigEndian
+            address.sin_addr.S_un.S_addr = UInt32(0x7F00_0001).bigEndian
+            let connected = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, Int32(MemoryLayout<sockaddr_in>.size)) }
+            }
+            try #require(connected == 0)
+            Winsock.setTimeouts(fd, milliseconds: 5000)
+            Winsock.write(Data("GET /hello HTTP/1.1\r\nHost: \(host)\r\n\r\n".utf8), to: fd)
+            var response = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = Winsock.read(fd, into: &buffer), count > 0 { response.append(contentsOf: buffer[..<count]) }
+            let text = String(decoding: response, as: UTF8.self)
+            return text.range(of: "\r\n\r\n").map { String(text[$0.upperBound...]) } ?? text
         }
         #expect(try get("127.0.0.1:\(port)") == "/hello")
         #expect(try get("evil.example:\(port)") == "403 Forbidden\n")
