@@ -106,6 +106,65 @@ struct GraphLayoutTests {
         let graph = GraphBuilder.build(sessions: Array(store.sessions.values), now: now)
         #expect(graph.nodes.filter { if case .subagent = $0.kind { true } else { false } }.count == GraphBuilder.maxSubagents)
     }
+
+    @Test func showAllDrawsEveryAgent() throws {
+        let store = EventStore(now: now)
+        store.processIsAlive = { _ in true }
+        func send(_ ago: TimeInterval, _ session: String, _ kind: EventKind) {
+            store.apply(AgentEvent(ts: now.addingTimeInterval(-ago), agent: .claude, sessionId: session, cwd: "/p", kind: kind))
+        }
+        send(300, "busy", .promptSubmitted)
+        for index in 0..<8 {
+            send(290, "busy", .subagentStarted(id: "old\(index)", type: "Explore"))
+            send(200, "busy", .subagentStopped(id: "old\(index)"))
+        }
+        for index in 0..<7 { send(10, "busy", .subagentStarted(id: "new\(index)", type: "Explore")) }
+        send(300, "quiet", .sessionStarted(source: nil))
+        let states = Array(store.sessions.values)
+        let total = states.reduce(0) { $0 + $1.nodes.count }
+        #expect(total == 17)
+
+        #expect(GraphBuilder.build(sessions: states, now: now).agentCount == 1 + GraphBuilder.maxSubagents)
+        let all = GraphBuilder.build(sessions: states, now: now, showAll: true)
+        #expect(all.agentCount == total)
+        #expect(Set(all.nodes.map(\.id)).count == all.nodes.count)
+        // 15 subagents make a 4-column grid, running ones first.
+        #expect(try node(all, "agent:busy/new0").frame.minY == node(all, "agent:busy/new3").frame.minY)
+        #expect(try node(all, "agent:busy/new4").frame.minX == node(all, "agent:busy/new0").frame.minX)
+        #expect(try node(all, "agent:busy/old0").frame.minY > node(all, "agent:busy/new0").frame.maxY)
+        for (index, a) in all.nodes.enumerated() {
+            #expect(a.frame.maxX <= all.size.width && a.frame.maxY <= all.size.height)
+            for b in all.nodes.dropFirst(index + 1) { #expect(!a.frame.intersects(b.frame), "\(a.id) overlaps \(b.id)") }
+        }
+    }
+
+    @Test func showAllWrapsSessionsIntoRows() throws {
+        let store = EventStore(now: now)
+        store.processIsAlive = { _ in true }
+        for session in 0..<10 {
+            for index in 0..<(session % 2 == 0 ? 8 : 1) {
+                store.apply(AgentEvent(
+                    ts: now, agent: .claude, sessionId: "s\(session)", cwd: "/p", kind: .subagentStarted(id: "a\(index)", type: "Explore")
+                ))
+            }
+        }
+        let states = Array(store.sessions.values)
+        let all = GraphBuilder.build(sessions: states, now: now, showAll: true)
+        #expect(all.agentCount == 10 + 5 * 8 + 5)
+        let sessions = all.nodes.filter { if case .session = $0.kind { true } else { false } }
+        #expect(Set(sessions.map(\.frame.minY)).count > 1)
+        // Fits a 960 × 600 panel with readable cards; one row would need a third of that scale.
+        #expect(min(960 / all.size.width, 600 / all.size.height) > 0.35)
+        for (index, a) in all.nodes.enumerated() {
+            #expect(a.frame.minX >= 0 && a.frame.maxX <= all.size.width && a.frame.maxY <= all.size.height)
+            for b in all.nodes.dropFirst(index + 1) { #expect(!a.frame.intersects(b.frame), "\(a.id) overlaps \(b.id)") }
+        }
+        // Every session is connected at its top.
+        for session in sessions {
+            let edge = try #require(all.edges.first { $0.id == "bus->\(session.id)" })
+            #expect(edge.points.last == CGPoint(x: session.frame.midX, y: session.frame.minY))
+        }
+    }
 }
 
 struct ModelNameTests {

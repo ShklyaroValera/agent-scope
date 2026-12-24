@@ -16,6 +16,7 @@ struct RootNodeView: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .flattenedText()
         .background(Palette.hub, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
@@ -57,6 +58,7 @@ struct SessionNodeView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .flattenedText()
         .background(needsYou ? Palette.sessionNeedsYouBackground : Palette.card, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(borderColor, lineWidth: needsYou || selected ? 1.5 : 1))
         .modifier(NodeHalo(
@@ -151,6 +153,7 @@ struct SubagentNodeView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .flattenedText()
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.statusBorder(status == .yourTurn ? .idle : status)))
         .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
@@ -323,6 +326,7 @@ struct ToolChipView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .flattenedText()
         .background(background, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(border))
         .accessibilityElement(children: .combine)
@@ -425,6 +429,7 @@ struct PermissionCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PERMISSION REQUEST")
                 .font(.ui(11, .bold)).tracking(0.22).foregroundStyle(Palette.needsYouText)
+                .flattenedText()
             Text(decision.summary)
                 .font(.mono(11))
                 .lineLimit(1)
@@ -432,6 +437,7 @@ struct PermissionCardView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .flattenedText()
                 .background(Palette.codeBackground, in: RoundedRectangle(cornerRadius: 6))
             HStack(spacing: 6) {
                 if model.decisionDeadline(decision) != nil {
