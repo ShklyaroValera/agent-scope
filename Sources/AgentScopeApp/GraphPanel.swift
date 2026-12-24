@@ -54,7 +54,7 @@ struct GraphPanel: View {
                 stat(store.callsPerMinute(), "calls/min")
                 stat(needsYou, "needs you")
             }
-            if agents > currentAgents { showAllButton(hidden: agents - currentAgents) }
+            showAllButton(hidden: agents - currentAgents)
             KeepAwakeMenu(mode: Bindable(model).keepAwakeMode)
                 .padding(.leading, 6)
             Button {
@@ -80,8 +80,8 @@ struct GraphPanel: View {
             showAll.toggle()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: showAll ? "eye" : "eye.slash").font(.system(size: 11, weight: .medium))
-                Text(showAll ? "All agents" : "\(hidden) hidden").font(.ui(12, .medium))
+                Image(systemName: showAll || hidden <= 0 ? "eye" : "eye.slash").font(.system(size: 11, weight: .medium))
+                Text(showAll || hidden <= 0 ? "All agents" : "\(hidden) hidden").font(.ui(12, .medium))
             }
             .foregroundStyle(showAll ? Palette.call : Palette.textSecondary)
             .padding(.horizontal, 8)
@@ -90,7 +90,7 @@ struct GraphPanel: View {
         }
         .buttonStyle(HoverButtonStyle(cornerRadius: 6))
         .keyboardShortcut("a", modifiers: [.command, .option])
-        .help(showAll ? "Show only current agents (⌥⌘A)" : "Show all agents, including idle and finished ones (⌥⌘A)")
+        .help(showAll ? "Show only current agents (⌥⌘A)" : "Show all agents in a grid, including idle and finished ones (⌥⌘A)")
         .padding(.leading, 6)
     }
 
