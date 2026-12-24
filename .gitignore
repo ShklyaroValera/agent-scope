@@ -6,3 +6,6 @@
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
 DerivedData/
+# Written to the root by SwiftPM on Windows for the embedded page
+/Info.plist
+/index.html

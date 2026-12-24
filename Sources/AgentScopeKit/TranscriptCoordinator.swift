@@ -1,25 +1,24 @@
-import AgentScopeKit
 import Foundation
 
 /// Feeds the store from agent transcripts (tokens, context, cost, sessions without hooks) and ends
 /// transcript-only sessions whose process is gone. File and process work runs on a background queue.
 @MainActor
-final class TranscriptCoordinator {
+public final class TranscriptCoordinator {
     private let store: EventStore
     private let paths: AgentScopePaths
     private let monitor = TranscriptMonitor()
     private let queue = DispatchQueue(label: "agentscope.transcripts", qos: .utility)
     /// Agents the user shows; others are not read.
-    var enabledAgents: Set<AgentKind> = Set(AgentKind.allCases)
+    public var enabledAgents: Set<AgentKind> = Set(AgentKind.allCases)
 
-    init(store: EventStore, paths: AgentScopePaths) {
+    public init(store: EventStore, paths: AgentScopePaths) {
         self.store = store
         self.paths = paths
     }
 
     /// Built-in prices go to prices.defaults.json (refreshed with every app version, for reference);
     /// prices.json holds only the user's overrides, so new defaults reach existing installs.
-    func loadPrices() {
+    public func loadPrices() {
         try? Data(PriceTable.defaults.json.formatted().utf8).write(to: paths.pricesDefaults)
         let loaded = PriceTable.load(from: paths.prices)
         let overrides = PriceTable.defaults.overrides(in: loaded)
@@ -34,7 +33,7 @@ final class TranscriptCoordinator {
 
     /// Reads new transcript lines. `scan` also picks up files created since launch (new sessions,
     /// subagent transcripts); `discover` adds recently active sessions the hooks have not reported.
-    func poll(scan: Bool, discover: Bool) {
+    public func poll(scan: Bool, discover: Bool) {
         let tracked = store.sessions.values.compactMap { state in
             state.transcriptPath.map { (state.session.id, state.session.agent, $0) }
         }
@@ -72,7 +71,7 @@ final class TranscriptCoordinator {
     }
 
     /// Transcript-only sessions have no pid; end the ones no running agent process accounts for.
-    func reap() {
+    public func reap() {
         guard store.sessions.values.contains(where: { $0.transcriptOnly && !$0.ended }) else { return }
         queue.async { [weak self] in
             let processes = ProcessTree.agentProcesses()

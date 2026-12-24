@@ -1,5 +1,4 @@
 import Foundation
-import os
 import Testing
 @testable import AgentScopeKit
 
@@ -8,14 +7,14 @@ struct SocketTests {
 
     init() throws {
         // Short path: sockaddr_un holds 104 bytes.
-        directory = URL(fileURLWithPath: "/tmp/as-\(UUID().uuidString.prefix(8))")
+        directory = FixtureLoader.shortTemporary("as-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     var socketPath: String { directory.appending(path: "s.sock").path }
 
     @Test func clientDeliversLinesToServer() async throws {
-        let received = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let received = Locked<[String]>([])
         let server = SocketServer(path: socketPath) { line in
             received.withLock { $0.append(String(decoding: line, as: UTF8.self)) }
             return nil

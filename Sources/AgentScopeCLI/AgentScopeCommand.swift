@@ -4,6 +4,7 @@ import Foundation
 
 @main
 enum Entry {
+    @MainActor
     static func main() {
         // `hook` is called by agents on every event: it bypasses argument parsing so that no input,
         // however malformed, can make it print or exit non-zero.
@@ -22,11 +23,26 @@ enum Entry {
 struct AgentScopeCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "agentscope",
-        abstract: "See every AI coding agent running on this Mac.",
+        abstract: "See every AI coding agent running on this \(Platform.computer).",
         discussion: "`agentscope hook --agent <a> [--event <e>]` is called by agent hooks; you never run it yourself.",
         version: AgentScopeVersion.current,
-        subcommands: [Setup.self, Uninstall.self, Status.self, Limits.self, Doctor.self]
+        subcommands: Platform.commands
     )
+}
+
+/// What differs between the macOS CLI, a companion of the menu bar app, and the Windows one, which is
+/// the whole program.
+enum Platform {
+    #if os(Windows)
+    static let computer = "PC"
+    static let startHint = "Run `agentscope serve` and try again."
+    // Plan limits need Claude Code's status line wrapper, which is a bash script.
+    static let commands: [any ParsableCommand.Type] = [Serve.self, Setup.self, Uninstall.self, Status.self, Doctor.self]
+    #else
+    static let computer = "Mac"
+    static let startHint = "Open AgentScope.app and try again."
+    static let commands: [any ParsableCommand.Type] = [Setup.self, Uninstall.self, Status.self, Limits.self, Doctor.self]
+    #endif
 }
 
 struct Doctor: ParsableCommand {

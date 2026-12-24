@@ -3,12 +3,11 @@ import PackageDescription
 
 // The app target is `AgentScopeApp`, not `AgentScope`: on case-insensitive APFS its binary would
 // collide with the `agentscope` CLI in `.build/<config>/`. `scripts/build-app.sh` renames it inside the bundle.
-let package = Package(
+var package = Package(
     name: "AgentScope",
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "AgentScopeKit", targets: ["AgentScopeKit"]),
-        .executable(name: "AgentScopeApp", targets: ["AgentScopeApp"]),
         .executable(name: "agentscope", targets: ["agentscope"]),
     ],
     dependencies: [
@@ -17,17 +16,20 @@ let package = Package(
     targets: [
         .target(name: "AgentScopeKit"),
         .executableTarget(
-            name: "AgentScopeApp",
-            dependencies: ["AgentScopeKit"]
-        ),
-        .executableTarget(
             name: "agentscope",
             dependencies: [
                 "AgentScopeKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
-            path: "Sources/AgentScopeCLI"
+            path: "Sources/AgentScopeCLI",
+            resources: [.embedInCode("Web/index.html")]
         ),
         .testTarget(name: "AgentScopeKitTests", dependencies: ["AgentScopeKit"]),
     ]
 )
+
+// The menu bar app is macOS only; on Windows `agentscope serve` shows the same data in the browser.
+#if os(macOS)
+package.products.append(.executable(name: "AgentScopeApp", targets: ["AgentScopeApp"]))
+package.targets.append(.executableTarget(name: "AgentScopeApp", dependencies: ["AgentScopeKit"]))
+#endif

@@ -20,6 +20,11 @@ public protocol AgentConfigurator: Sendable {
 
 public enum Configurators {
     public static func all(home: URL = URL(fileURLWithPath: NSHomeDirectory())) -> [any AgentConfigurator] {
+        #if os(Windows)
+        // Codex and Copilot hooks have not been captured on Windows yet.
+        [ClaudeConfigurator(home: home)]
+        #else
         [ClaudeConfigurator(home: home), CodexConfigurator(home: home), CopilotConfigurator(home: home)]
+        #endif
     }
 }

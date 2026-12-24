@@ -13,8 +13,14 @@ public struct AgentScopePaths: Sendable {
         if let override = ProcessInfo.processInfo.environment["AGENTSCOPE_HOME"], !override.isEmpty {
             return AgentScopePaths(root: URL(fileURLWithPath: override))
         }
+        #if os(Windows)
+        // Not %LOCALAPPDATA%: hooks started by the packaged (MSIX) Claude app see a private copy of it, so
+        // they and `agentscope serve` would use different sockets. A short path also fits sockaddr_un.
+        return AgentScopePaths(root: URL(fileURLWithPath: NSHomeDirectory()).appending(path: ".agentscope"))
+        #else
         return AgentScopePaths(root: URL(fileURLWithPath: NSHomeDirectory())
             .appending(path: "Library/Application Support/AgentScope"))
+        #endif
     }
 
     public var socket: URL { root.appending(path: "agentscope.sock") }

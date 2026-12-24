@@ -41,6 +41,19 @@ ln -s /Applications/AgentScope.app/Contents/Helpers/agentscope /usr/local/bin/ag
 
 Builds without a Developer ID signature need `xattr -cr /Applications/AgentScope.app` once.
 
+### Windows (from source)
+
+On Windows the CLI is the whole program: `agentscope serve` collects events and shows the graph in the browser, on `127.0.0.1` only. It needs Windows 10 or later, [Swift 6](https://www.swift.org/install/windows/) with the Visual Studio Build Tools, and Git for Windows (Claude Code runs hooks in Git Bash).
+
+```powershell
+swift build -c release --product agentscope
+.build\release\agentscope.exe serve
+```
+
+If fetching `swift-argument-parser` fails with "unable to create symlink", turn on Developer Mode in Windows and run `git config --global core.symlinks true`.
+
+Claude Code is supported; Codex CLI sessions show up from their transcripts, without hooks. There are no Allow / Deny buttons, plan limits or menu bar icon. Data is in `%USERPROFILE%\.agentscope`. Smart App Control blocks unsigned programs, both the Swift compiler and your own build.
+
 ## Connect your agents
 
 ```bash
@@ -65,6 +78,7 @@ To disconnect, `agentscope uninstall` removes only AgentScope's entries. A file 
 agentscope setup [--agent claude|codex|copilot] [--dry-run]   add hooks (shows a diff with --dry-run)
 agentscope uninstall [--agent …] [--dry-run]                   remove AgentScope's hooks only
 agentscope status [--json]                                     what the menu bar shows, as a table
+agentscope serve [--port n] [--no-open]                        Windows only: collect events, show the graph in the browser
 agentscope doctor                                              app running? hooks installed and trusted? hook fast?
 ```
 
@@ -84,11 +98,11 @@ All three agents send Claude-style hook payloads; each agent's quirks are covere
 
 ## Privacy
 
-AgentScope makes no network connections. Hook payloads stay in memory; only daily counters are written to disk (`~/Library/Application Support/AgentScope/stats.json`). Prompt text is dropped on arrival. **Settings → Debugging → Keep raw hook payloads** is the one exception: it saves raw payloads for building test fixtures and is off by default.
+AgentScope makes no network connections. (On Windows, `agentscope serve` listens on `127.0.0.1` for your browser and refuses requests addressed to any other host name.) Hook payloads stay in memory; only daily counters are written to disk (`~/Library/Application Support/AgentScope/stats.json`). Prompt text is dropped on arrival. **Settings → Debugging → Keep raw hook payloads** is the one exception: it saves raw payloads for building test fixtures and is off by default.
 
 ## Development
 
-Requires macOS 14+ and Swift 6 (Xcode 16 or later).
+Requires macOS 14+ and Swift 6 (Xcode 16 or later). On Windows, `swift build` and `swift test` cover the library and the CLI.
 
 ```bash
 swift build && swift test           # library, app and CLI; unit tests

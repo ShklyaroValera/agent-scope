@@ -40,7 +40,7 @@ public enum Doctor {
             let sessions = json["sessions"]?.arrayValue?.count ?? 0
             checks.append(DoctorCheck(.ok, "AgentScope app is running", "\(sessions) session\(sessions == 1 ? "" : "s") · \(paths.socket.path)"))
         } else {
-            checks.append(DoctorCheck(.failure, "AgentScope app is not running", "Open AgentScope.app. Hooks spool events until it starts."))
+            checks.append(DoctorCheck(.failure, "AgentScope app is not running", startHint))
         }
 
         let spooled = (try? Data(contentsOf: paths.spool))?.split(separator: 0x0A).count ?? 0
@@ -57,6 +57,12 @@ public enum Doctor {
         }
         return checks
     }
+
+    #if os(Windows)
+    private static let startHint = "Run `agentscope serve`. Hooks spool events until it starts."
+    #else
+    private static let startHint = "Open AgentScope.app. Hooks spool events until it starts."
+    #endif
 
     static func agentChecks(_ configurator: any AgentConfigurator) -> [DoctorCheck] {
         let name = configurator.agent.displayName

@@ -16,3 +16,19 @@ jobs:
         run: swift test
       - name: Integration test
         run: scripts/integration-test.sh
+
+  # The library and CLI, without the macOS app.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let Git create the symlinks in swift-argument-parser
+        run: git config --global core.symlinks true
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Build
+        run: swift build
+      - name: Unit tests
+        run: swift test

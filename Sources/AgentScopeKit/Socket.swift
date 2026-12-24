@@ -1,4 +1,6 @@
+#if canImport(Darwin)
 import Darwin
+#endif
 import Foundation
 
 public enum SocketError: Error, Equatable {
@@ -7,6 +9,8 @@ public enum SocketError: Error, Equatable {
     case system(String, Int32)
 }
 
+// The Windows versions of everything below are in `Windows/Socket+Windows.swift`.
+#if canImport(Darwin)
 private func makeAddress(_ path: String) throws -> sockaddr_un {
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
@@ -225,10 +229,13 @@ public final class SocketServer: @unchecked Sendable {
     }
 }
 
+#endif
+
 /// Lines written while the app is not running; the app replays them on launch.
 public enum Spool {
     public static let maxBytes = 20 * 1024 * 1024
 
+    #if canImport(Darwin)
     public static func append(_ line: Data, to url: URL) {
         let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
         guard fd >= 0 else { return }
@@ -238,20 +245,26 @@ public enum Spool {
         _ = line.withUnsafeBytes { Darwin.write(fd, $0.baseAddress!, $0.count) }
     }
 
+    #endif
+
     /// Moves the spool aside so new hook calls start a fresh one. Read the claimed file with `read(_:)`
     /// a moment later: a hook that opened the spool just before the rename may still be writing to it.
     public static func claim(_ url: URL) -> URL? {
         let claimed = url.appendingPathExtension("draining")
-        guard rename(url.path, claimed.path) == 0 || FileManager.default.fileExists(atPath: claimed.path) else { return nil }
+        guard moveReplacing(url, claimed) || FileManager.default.fileExists(atPath: claimed.path) else { return nil }
         return claimed
     }
 
     /// Lines of a claimed spool, oldest first; deletes it.
     public static func read(_ claimed: URL) -> [Data] {
-        defer { unlink(claimed.path) }
+        defer { try? FileManager.default.removeItem(at: claimed) }
         guard let data = try? Data(contentsOf: claimed) else { return [] }
         return data.split(separator: 0x0A).map { Data($0) }
     }
+
+    #if canImport(Darwin)
+    private static func moveReplacing(_ from: URL, _ to: URL) -> Bool { rename(from.path, to.path) == 0 }
+    #endif
 
     public static func drain(_ url: URL) -> [Data] {
         claim(url).map(read) ?? []

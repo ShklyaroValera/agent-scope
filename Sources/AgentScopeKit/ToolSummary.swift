@@ -56,9 +56,22 @@ public enum ToolSummary {
     }
 
     static func relative(_ path: String, to cwd: String) -> String {
+        if isWindowsPath(path) {
+            // Windows agents send "C:\\dev\\app\\src\\a.ts", with either slash and any drive-letter case.
+            let path = path.replacingOccurrences(of: "\\", with: "/")
+            var base = cwd.replacingOccurrences(of: "\\", with: "/")
+            if !base.hasSuffix("/") { base += "/" }
+            return path.lowercased().hasPrefix(base.lowercased()) ? String(path.dropFirst(base.count)) : path
+        }
         guard !cwd.isEmpty else { return path }
         let base = cwd.hasSuffix("/") ? cwd : cwd + "/"
         return path.hasPrefix(base) ? String(path.dropFirst(base.count)) : path
+    }
+
+    static func isWindowsPath(_ path: String) -> Bool {
+        let start = Array(path.utf8.prefix(3))
+        return start.count == 3 && UnicodeScalar(start[0]).properties.isAlphabetic && start[1] == UInt8(ascii: ":")
+            && (start[2] == UInt8(ascii: "\\") || start[2] == UInt8(ascii: "/"))
     }
 
     /// "*** Update File: src/a.ts" lines of an apply_patch body.

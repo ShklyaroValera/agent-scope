@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentScope</title>
+<!-- The agent graph window for `agentscope serve`, after design/main-window.html. Colors are Theme.swift's Palette.
+     Everything shown comes from /api/state and is set as text, never as HTML: tool input can hold anything. -->
+<style>
+:root{color-scheme:light dark;
+  --surface:#F6F6F7;--card:#FFF;--text:#1D1D1F;--text2:#55555A;--text3:#6E6E73;--body:#4A4A4F;--hairline:#E3E3E7;--hover:#EBEBEE;
+  --sidebar:#E9E9EC;--sidebar-border:#D6D6DB;--selected:#D9D9DE;--needs-row:#FBEBD5;--turn-row:#DCE9E3;--hub:#1D1D1F;--border:#D1D1D6;
+  --idle:#D1D1D6;--call:#2F6FEB;--answer:#22A06B;--needs:#E8890C;--failed:#D93F3F;
+  --call-text:#2F6FEB;--answer-text:#1C7A50;--needs-text:#8A4B00;--failed-text:#B42323;
+  --needs-bg:#FFF8EE;--tool-bg:#EEF4FF;--tool-border:#C4D7FB;--fail-bg:#FDEEEE;--fail-border:#F3C1C1;--code:#F6F6F7;--feed:#1D1D1F;
+  --claude:#D97757;--codex:#1D1D1F;--copilot:#7A4FD6}
+@media (prefers-color-scheme:dark){:root{
+  --surface:#232325;--card:#2C2C2E;--text:#F5F5F7;--text2:#A1A1A6;--text3:#98989D;--body:#C7C7CC;--hairline:#3A3A3C;--hover:#3A3A3D;
+  --sidebar:#1E1E20;--sidebar-border:#38383A;--selected:#3A3A3C;--needs-row:#3A2A14;--turn-row:#1F332A;--hub:#3A3A3C;--border:#48484A;
+  --idle:#636366;--call-text:#7FA8F8;--answer-text:#4ED19A;--needs-text:#F2B56B;--failed-text:#FF8A8A;
+  --needs-bg:#33261A;--tool-bg:#1B2A44;--tool-border:#2F4F8F;--fail-bg:#3F1F1F;--fail-border:#7A2E2E;--code:#1C1C1E;--feed:#151517;--codex:#5A5A5E}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;background:var(--surface);color:var(--text);font:12px/1.35 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,#canvas:focus-visible{outline:2px solid var(--call);outline-offset:1px}
+.mono{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.label{font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.02em}
+aside{width:272px;flex-shrink:0;background:var(--sidebar);border-right:1px solid var(--sidebar-border);padding:14px 10px;display:flex;flex-direction:column;gap:4px}
+aside .label{padding:4px 10px}
+#rows{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;min-height:0}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-align:left;width:100%;flex-shrink:0}
+.row:hover{background:var(--hover)}
+.row.yourTurn{background:var(--turn-row)}.row.needsYou{background:var(--needs-row)}.row[aria-pressed=true]{background:var(--selected)}
+.row>div:not(.badge,.dot){flex:1;min-width:0}.row b{display:block;font-size:13px;font-weight:600}
+.row small{display:block;font-size:11px;color:var(--text2)}
+.row.idle b{color:var(--text2)}.row.idle small{color:var(--text3)}.row.idle .badge{opacity:.55}
+.row.needsYou small,.row.warn small{color:var(--needs-text)}.row.yourTurn small{color:var(--answer-text)}.row.failed small{color:var(--failed-text)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex-shrink:0}
+.badge{width:26px;height:26px;border-radius:7px;color:#FFF;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.badge.small{width:20px;height:20px;border-radius:5px;font-size:8px}
+.claude{background:var(--claude)}.codex{background:var(--codex)}.copilot{background:var(--copilot)}
+.working{--c:var(--call);--t:var(--call-text)}.answered,.yourTurn{--c:var(--answer);--t:var(--answer-text)}
+.needsYou{--c:var(--needs);--t:var(--needs-text)}.failed{--c:var(--failed);--t:var(--failed-text)}.idle{--c:var(--idle);--t:var(--text3)}
+#today{background:var(--surface);border:1px solid var(--sidebar-border);border-radius:10px;padding:12px;margin-top:8px}
+#today .label{padding:0}
+#today p{display:flex;justify-content:space-between;margin:8px 0 0;color:var(--body)}#today b{color:var(--text);font-weight:600}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{min-height:56px;display:flex;align-items:center;gap:10px;padding:8px 24px;border-bottom:1px solid var(--hairline);flex-wrap:wrap}
+h1{font-size:15px;font-weight:600;margin:0;flex:1}
+#counts{display:flex;gap:18px;color:var(--text2)}#counts b{color:var(--text);font-weight:600}
+.button{padding:5px 11px;border-radius:7px;border:1px solid var(--border);background:var(--card)}.button:hover{background:var(--hover)}
+#notice{margin:12px 20px 0;padding:9px 12px;border-radius:9px;background:var(--needs-bg);border:1px solid var(--needs);color:var(--needs-text)}
+#canvas{flex:1;min-height:160px;margin:16px 20px 0;background:var(--card);border:1px solid var(--hairline);border-radius:14px;overflow:hidden;position:relative;cursor:grab;touch-action:none;user-select:none}
+#canvas:active{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--text3);font-size:13px}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;background:var(--surface);border:1px solid var(--hairline);border-radius:8px;padding:2px}
+#zoom button{min-width:30px;height:28px;border-radius:6px;padding:0 8px}#zoom button:hover{background:var(--hover)}
+.node{position:absolute;border-radius:10px;background:var(--card);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);padding:8px 10px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(0,0,0,.05);line-height:1.3}
+.node .line{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.node .title{font-weight:600}.node .sub{color:var(--text2);font-size:11px}
+.node .end{margin-top:auto;font-size:10.5px;color:var(--text3);justify-content:space-between}
+.pill{margin-left:auto;font-size:10.5px;font-weight:500;padding:1px 6px;border-radius:6px;color:var(--t);background:color-mix(in srgb,var(--c) 14%,transparent);flex-shrink:0}
+.node.root{background:var(--hub);color:#FFF;border:0;border-radius:12px;padding:0 16px;justify-content:center}.node.root .sub{color:#C7C7CC}
+.node.session{border-radius:12px;padding:9px 12px;cursor:pointer}.node.session .title{font-size:13px}
+.node.session .sub{padding-left:26px}.node.session .activity{margin-top:5px;color:var(--body)}
+.node.session.warn .activity{color:var(--needs-text);font-weight:600}
+.node.session.needsYou{background:var(--needs-bg);border:1.5px solid var(--needs)}
+.node.session.selected{box-shadow:0 0 0 5px color-mix(in srgb,var(--claude) 18%,transparent)}
+.meter{flex:1;height:3px;border-radius:2px;background:var(--hairline);overflow:hidden}.meter i{display:block;height:100%}
+.footer{border-top:1px solid var(--hairline);padding-top:4px}
+.node.subagent.idle{opacity:.75}
+.tag{font-size:10.5px;color:var(--text2);background:var(--hover);border-radius:4px;padding:0 5px}
+.node.tool .time{margin-left:auto;font-size:10.5px;color:var(--t)}
+.node.tool.working,.node.tool.needsYou{background:var(--tool-bg);border-color:var(--tool-border)}
+.node.tool.failed{background:var(--fail-bg);border-color:var(--fail-border)}.node.tool.failed .second{color:var(--failed-text)}
+.node.tool .primary{margin-top:5px;font-weight:600}.node.tool .primary.shell{font-weight:400;font-size:11px;background:var(--code);border-radius:5px;padding:2px 7px}
+.second{font-size:10.5px;color:var(--text3)}
+.node.permission{border:1.5px solid var(--needs);border-radius:12px;padding:12px;gap:8px}
+.node.permission .label{color:var(--needs-text)}.node.permission .mono{background:var(--code);border-radius:6px;padding:5px 8px;font-size:11px}
+#legend{display:flex;justify-content:center;gap:22px;padding:11px;font-size:11px;color:var(--text2);flex-wrap:wrap}
+#legend span::before{content:"";display:inline-block;width:16px;height:2px;background:var(--c);vertical-align:middle;margin-right:6px}
+#feed{height:148px;overflow:auto;margin:0 20px 16px;background:var(--feed);color:#D1D1D6;border-radius:12px;padding:10px 16px;font-size:11px;line-height:1.75}
+#feed div{white-space:pre}#feed time{color:#98989D}
+#feed .a-claude{color:#F0A58A}#feed .a-codex{color:#E5E5EA}#feed .a-copilot{color:#C7B2F5}#feed .m-needsYou{color:#F5B963}#feed .m-failed{color:#F28B8B}
+[hidden]{display:none!important}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(232,137,12,.45)}70%{box-shadow:0 0 0 10px rgba(232,137,12,0)}100%{box-shadow:0 0 0 0 rgba(232,137,12,0)}}
+.node.session.needsYou,.row.needsYou .dot{animation:pulse 1.8s ease-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}#world circle{display:none}}
+@media (max-width:760px){aside{width:200px}#counts{gap:10px}}
+</style>
+</head>
+<body>
+<aside aria-label="Sessions">
+  <div class="label" id="sessions-title">SESSIONS</div>
+  <div id="rows"></div>
+  <div id="today"><div class="label">TODAY</div>
+    <p>Tool calls <b id="t-calls">–</b></p><p>Tokens <b id="t-tokens">–</b></p><p title="API list prices; a subscription plan is billed differently">Est. cost <b id="t-cost">–</b></p></div>
+</aside>
+<main>
+  <header><h1>Agent graph</h1><div id="counts"></div>
+    <button class="button" id="notify" hidden>Turn on notifications</button></header>
+  <div id="notice" role="status" hidden></div>
+  <div id="canvas" tabindex="0" aria-label="Agent graph. Drag to pan, scroll to zoom.">
+    <div id="world"><svg id="edges" aria-hidden="true"></svg></div>
+    <div id="empty">Loading…</div>
+    <div id="zoom"><button data-zoom="out" aria-label="Zoom out">−</button><button data-zoom="fit">Fit</button><button data-zoom="in" aria-label="Zoom in">+</button></div>
+  </div>
+  <div id="legend"><span class="working">Call</span><span class="answered">Answer</span><span class="needsYou">Needs you</span><span class="failed">Failed</span><span class="idle">Idle</span></div>
+  <div id="feed" class="mono" tabindex="0" aria-label="Activity"></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (cls, text, tag = "div") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const add = (parent, ...children) => { parent.append(...children); return parent; };
+const clock = ms => new Date(+ms).toLocaleTimeString("en-GB");
+let state = null, selected = null, statuses = null;
+
+// ---- Cards
+const cards = {
+  root: n => [el("title", n.title), el("sub", n.subtitle)],
+  session(n) {
+    const meter = el("meter"), fill = el(n.agent, null, "i");
+    fill.style.width = (n.contextUsed || 0) * 100 + "%"; meter.append(fill);
+    return [add(el("line"), el("badge small " + n.agent, n.badge), el("title cut", n.title), el("pill", n.pill)), el("sub cut", n.subtitle),
+      el("activity cut", n.activity), add(el("line second"), meter, el("", n.context + " context")),
+      add(el("line end footer"), el("mono cut", n.footer), el("", n.time))];
+  },
+  subagent: n => [add(el("line"), el("title cut", n.title), el("pill", n.pill)), el("sub cut", n.subtitle), add(el("line end footer"), el("mono cut", n.footer))],
+  tool(n) {
+    const mark = n.status === "answered" ? "✓ " : n.status === "failed" ? "✕ " : "";
+    return [add(el("line"), el("title cut", n.title), el("tag cut", n.tag), el("time", mark + n.time)),
+      el("primary cut" + (n.shell ? " shell mono" : ""), (n.shell ? "$ " : "") + (n.primary || "…")), el("second mono cut", n.secondary),
+      add(el("line end"), el("cut", n.agentName), el("", clock(n.startedAt)))];
+  },
+  permission: n => [el("label", "PERMISSION REQUEST"), el("mono cut", n.primary), el("sub", "Answer in the agent's own window.")],
+};
+const nodes = new Map(), edges = new Map();
+function reconcile(map, items, create) {
+  // Elements are kept while nothing about them changed, so animations do not restart every second.
+  const seen = new Set();
+  for (const item of items) {
+    seen.add(item.id);
+    const key = JSON.stringify(item) + (item.session === selected), old = map.get(item.id);
+    if (old && old.key === key) continue;
+    const element = create(item, old && old.element);
+    map.set(item.id, { key, element });
+  }
+  for (const [id, entry] of map) if (!seen.has(id)) { entry.element.remove(); map.delete(id); }
+}
+function drawNode(n, old) {
+  const e = old || $("world").appendChild(el());
+  e.className = `node ${n.type} ${n.status}` + (n.warning ? " warn" : "") + (n.type === "session" && n.session === selected ? " selected" : "");
+  e.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;
+  e.title = [n.title, n.activity || n.primary, n.secondary].filter(Boolean).join("\n");
+  e.dataset.session = n.type === "session" ? n.session : "";
+  e.replaceChildren(...(cards[n.type] ? cards[n.type](n) : []));
+  return e;
+}
+const svg = (tag, attributes) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attributes) e.setAttribute(k, attributes[k]); return e; };
+function drawEdge(edge, old) {
+  if (old) old.remove();
+  const g = svg("g", { class: edge.status }), path = "M" + edge.points.map(p => p.join(" ")).join("L");
+  g.append(svg("path", { d: path, fill: "none", style: "stroke:var(--c)", "stroke-width": 2 }));
+  if (edge.flow) {
+    const dot = svg("circle", { r: 4, style: "fill:var(--c)" });
+    dot.append(svg("animateMotion", { dur: "1.6s", repeatCount: "indefinite", path, ...(edge.flow === "up" ? { keyPoints: "1;0", keyTimes: "0;1", calcMode: "linear" } : {}) }));
+    g.append(dot);
+  }
+  return $("edges").appendChild(g);
+}
+
+// ---- Pan and zoom
+const view = { x: 0, y: 0, scale: 1, auto: true };
+function applyView() { $("world").style.transform = `translate(${view.x}px,${view.y}px) scale(${view.scale})`; }
+function fit() {
+  if (!state) return;
+  const { width, height } = state.graph, box = $("canvas");
+  if (!width) return;
+  view.scale = Math.max(.3, Math.min(1, box.clientWidth / width, (box.clientHeight - 8) / height));
+  view.x = (box.clientWidth - width * view.scale) / 2; view.y = Math.max(0, Math.min(24, (box.clientHeight - height * view.scale) / 2));
+  applyView();
+}
+function zoomAt(x, y, factor) {
+  const scale = Math.max(.2, Math.min(2, view.scale * factor)), ratio = scale / view.scale;
+  view.x = x - (x - view.x) * ratio; view.y = y - (y - view.y) * ratio; view.scale = scale; view.auto = false; applyView();
+}
+function focusSession(id) {
+  const n = state.graph.nodes.find(n => n.type === "session" && n.session === id), box = $("canvas");
+  if (!n) return;
+  view.auto = false; view.scale = Math.max(view.scale, .85);
+  view.x = box.clientWidth / 2 - (n.x + n.w / 2) * view.scale; view.y = Math.min(24, box.clientHeight / 3 - n.y * view.scale); applyView();
+}
+function select(id, focus) { selected = selected === id ? null : id; render(); if (selected && focus) focusSession(id); }
+{
+  const box = $("canvas"); let drag = null;
+  box.addEventListener("wheel", e => { e.preventDefault(); const r = box.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY / 500)); }, { passive: false });
+  box.addEventListener("pointerdown", e => { if (e.button === 0 && !e.target.closest("#zoom")) drag = { x: e.clientX, y: e.clientY, moved: false, session: e.target.closest(".session")?.dataset.session, id: e.pointerId }; });
+  box.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (!drag.moved) box.setPointerCapture(drag.id);
+    drag.moved = true; view.auto = false; view.x += dx; view.y += dy; drag.x = e.clientX; drag.y = e.clientY; applyView();
+  });
+  box.addEventListener("pointerup", () => { if (drag && !drag.moved && drag.session) select(drag.session); drag = null; });
+  box.addEventListener("pointercancel", () => { drag = null; });
+  const center = f => zoomAt(box.clientWidth / 2, box.clientHeight / 2, f);
+  const act = { in: () => center(1.25), out: () => center(.8), fit: () => { view.auto = true; fit(); } };
+  $("zoom").addEventListener("click", e => act[e.target.dataset.zoom]?.());
+  box.addEventListener("keydown", e => {
+    const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
+    if (step) { e.preventDefault(); view.auto = false; view.x += step[0]; view.y += step[1]; applyView(); }
+    else if (e.key === "+" || e.key === "=") act.in(); else if (e.key === "-") act.out(); else if (e.key === "0") act.fit();
+  });
+  new ResizeObserver(() => { if (view.auto) fit(); }).observe(box);
+}
+
+// ---- Page
+const rows = new Map();
+function drawRow(s, old) {
+  const e = old || el("", null, "button");
+  e.className = `row ${s.status}` + (s.warning ? " warn" : "");
+  e.setAttribute("aria-pressed", s.id === selected); e.title = s.subtitle; e.onclick = () => select(s.id, true);
+  e.replaceChildren(el("badge " + s.agent, s.badge), add(el(), el("", s.name, "b"), el("cut", s.subtitle, "small")), el("dot"));
+  return e;
+}
+function render() {
+  const s = state;
+  $("sessions-title").textContent = `SESSIONS · ${s.sessions.length}`;
+  reconcile(rows, s.sessions.map(r => ({ ...r, session: r.id })), drawRow);
+  s.sessions.forEach((r, i) => { const e = rows.get(r.id).element; if ($("rows").children[i] !== e) $("rows").insertBefore(e, $("rows").children[i] || null); });
+  $("t-calls").textContent = s.today.calls; $("t-tokens").textContent = s.today.tokens; $("t-cost").textContent = s.today.cost;
+  $("counts").replaceChildren(...[["sessions", "sessions"], ["agents", "agents"], ["callsPerMinute", "calls/min"], ["needsYou", "needs you"]]
+    .map(([k, label]) => add(el("", null, "span"), el("", s.counts[k], "b"), " " + label)));
+  reconcile(edges, s.graph.edges, drawEdge); reconcile(nodes, s.graph.nodes, drawNode);
+  const idle = s.graph.nodes.length < 2;
+  $("empty").hidden = !idle; $("world").hidden = idle;
+  $("empty").textContent = s.sessions.length ? "Nothing is running. Idle sessions are in the list on the left." : "No agent sessions yet. Start Claude Code and it will show up here.";
+  const items = selected ? s.feed.filter(f => f.session === selected) : s.feed;
+  $("feed").replaceChildren(...items.map(f => add(el(), el("", clock(f.ts), "time"), "  ", el("a-" + f.agent, f.agent.padEnd(8), "span"), " ", el("m-" + f.status, `${f.project} · ${f.message}`, "span"))));
+  if (view.auto) fit();
+  document.title = (s.counts.needsYou ? `(${s.counts.needsYou}) needs you · ` : "") + "AgentScope";
+}
+function notice(text) { $("notice").hidden = !text; $("notice").textContent = text || ""; }
+function announce() {
+  const now = new Map(state.sessions.map(s => [s.id, s.status]));
+  if (statuses && "Notification" in window && Notification.permission === "granted") for (const s of state.sessions) {
+    if (statuses.get(s.id) === s.status || !statuses.has(s.id)) continue;
+    const text = s.status === "needsYou" ? "needs you" : s.status === "yourTurn" ? "finished its turn" : null;
+    if (text) new Notification(`${s.name} ${text}`, { body: s.place, tag: s.id });
+  }
+  statuses = now;
+}
+if ("Notification" in window && Notification.permission === "default") {
+  $("notify").hidden = false;
+  $("notify").onclick = async () => { await Notification.requestPermission(); $("notify").hidden = true; };
+}
+async function poll() {
+  try {
+    const response = await fetch("/api/state");
+    if (!response.ok) throw new Error(response.status);
+    state = await response.json();
+    if (selected && !state.sessions.some(s => s.id === selected)) selected = null;
+    render(); announce();
+    notice(state.hooksInstalled ? "" : "Showing sessions from transcripts only. Run “agentscope setup” to see tool calls, subagents and permission requests.");
+  } catch (error) { console.error(error); notice("AgentScope is not answering. Start it again with “agentscope serve”."); }
+  setTimeout(poll, 1000);
+}
+poll();
+</script>
+</body>
+</html>

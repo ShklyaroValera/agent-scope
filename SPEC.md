@@ -19,7 +19,7 @@ Mockups: `design/main-window.html`, `design/menubar-popover.html`, `design/insta
 - Controlling agents beyond permission Allow/Deny (no sending prompts, no starting sessions).
 - Cloud agents (Copilot cloud agent, Codex cloud, Claude on the web).
 - Copilot inside VS Code chat (only Copilot **CLI** in v1 — see Open questions).
-- Windows / Linux app (CLI may build on Linux later).
+- Native Windows / Linux app. On Windows the CLI has `agentscope serve`, which shows the graph in the browser.
 
 ---
 
