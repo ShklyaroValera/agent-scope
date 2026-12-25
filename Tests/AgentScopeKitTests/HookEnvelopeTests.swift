@@ -60,17 +60,40 @@ struct HookEnvelopeTests {
         #expect(payload["tool_result"]?["text_result_for_llm"] == "boom")
     }
 
-    @Test func hugePayloadsAreFastAndSmall() throws {
-        let image = String(repeating: "x", count: 12 * 1024 * 1024)
-        let raw = #"{"session_id":"s1","tool_name":"Read","tool_input":{"file_path":"/tmp/a.png"},"tool_response":[{"type":"image","source":{"data":"\#(image)"}}]}"#
-        let started = Date()
-        let data = line(raw)
+    /// CPU seconds used by this thread: unlike wall-clock time it does not grow when the machine is busy.
+    func cpuSeconds() -> Double {
         #if os(Windows)
-        let limit = 2.0 // debug build on a shared CI machine
+        return ProcessInfo.processInfo.systemUptime // no thread clock in Foundation there; wall clock
         #else
-        let limit = 0.5
+        var time = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
         #endif
-        #expect(Date().timeIntervalSince(started) < limit)
+    }
+
+    func imageRead(bytes: Int) -> String {
+        let image = String(repeating: "x", count: bytes)
+        return #"{"session_id":"s1","tool_name":"Read","tool_input":{"file_path":"/tmp/a.png"},"tool_response":[{"type":"image","source":{"data":"\#(image)"}}]}"#
+    }
+
+    /// A 12 MB image read must cost one scan of its bytes. How long that scan takes depends on the
+    /// machine and the build (about 7 ms optimized, 0.4 s and up in a debug build), so the test checks
+    /// how the cost grows instead: 8 times the bytes may take about 8 times as long. Decoding or copying
+    /// that grows faster than the input (64 times if quadratic) fails on any machine.
+    @Test func hugePayloadsAreFastAndSmall() throws {
+        let huge = 12 * 1024 * 1024
+        let small = imageRead(bytes: huge / 8), raw = imageRead(bytes: huge)
+        var data = Data()
+        var smallTime = Double.infinity, hugeTime = Double.infinity
+        for _ in 0..<3 { // best of three, interleaved, so a hiccup hits neither or both
+            var started = cpuSeconds()
+            _ = line(small)
+            smallTime = min(smallTime, cpuSeconds() - started)
+            started = cpuSeconds()
+            data = line(raw)
+            hugeTime = min(hugeTime, cpuSeconds() - started)
+        }
+        #expect(hugeTime < smallTime * 24, "8x the bytes took \(hugeTime / smallTime)x as long (\(smallTime) s, \(hugeTime) s)")
         #expect(data.count < 2048)
         let envelope = try HookEnvelope(line: data.dropLast())
         #expect(envelope.payload["tool_input"]?["file_path"] == "/tmp/a.png")
