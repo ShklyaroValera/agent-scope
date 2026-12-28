@@ -6,6 +6,8 @@ struct GraphView: View {
     let graph: GraphModel
     let states: [String: SessionState]
     let now: Date
+    /// Every agent is drawn: the whole graph is kept in view, however small the cards get.
+    var showsAll = false
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,10 +28,10 @@ struct GraphView: View {
     var body: some View {
         GeometryReader { proxy in
             let focus = focused ? model.selectedSessionId.flatMap { graph.bounds(ofSession: $0) } : nil
-            let target = focus ?? CGRect(origin: .zero, size: fittedSize == .zero ? graph.size : fittedSize)
+            let target = focus ?? CGRect(origin: .zero, size: showsAll || fittedSize == .zero ? graph.size : fittedSize)
             // Never enlarged past 100% (one session drawn huge looked wrong); only shrunk to fit.
             let fit = target.width > 0
-                ? max(Self.minimumFit, min(1, (proxy.size.width - 40) / target.width, (proxy.size.height - 40) / target.height))
+                ? max(showsAll && focus == nil ? 0.1 : Self.minimumFit, min(1, (proxy.size.width - 40) / target.width, (proxy.size.height - 40) / target.height))
                 : 1
             let scale = fit * zoom * pinch
             // Pinned to the top: new tool chips grow the graph downwards instead of shifting it. A focused
@@ -75,6 +77,12 @@ struct GraphView: View {
             let changed = abs(size.width - fittedSize.width) > fittedSize.width * 0.2
                 || abs(size.height - fittedSize.height) > fittedSize.height * 0.2
             if changed { fittedSize = size }
+        }
+        .onChange(of: showsAll) {
+            zoom = 1
+            pan = .zero
+            focused = false
+            fittedSize = graph.size
         }
         .onChange(of: model.selectedSessionId) { _, id in if id == nil { focused = false } }
         .overlay(alignment: .bottomTrailing) { zoomControls }

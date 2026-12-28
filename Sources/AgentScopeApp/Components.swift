@@ -112,6 +112,7 @@ struct BannerButtonStyle: ButtonStyle {
             .foregroundStyle(primary ? Palette.surface : Palette.textPrimary)
             .frame(maxWidth: .infinity)
             .frame(height: 28)
+            .flattenedText()
             .background(primary ? Palette.textPrimary : Palette.card, in: RoundedRectangle(cornerRadius: 7))
             .overlay {
                 if !primary { RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.control) }
@@ -119,6 +120,13 @@ struct BannerButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(Rectangle())
     }
+}
+
+extension View {
+    /// Draws the view's text and symbols into one image instead of a layer each. macOS sometimes draws
+    /// SwiftUI's text layers upside down inside the scaled graph. Apply it before backgrounds, shadows and
+    /// halos, which may reach outside the frame, and never around AppKit-backed views: they don't render.
+    func flattenedText() -> some View { drawingGroup() }
 }
 
 extension EnvironmentValues {
